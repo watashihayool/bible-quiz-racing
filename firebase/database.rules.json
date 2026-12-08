@@ -1,0 +1,103 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "rooms": {
+      "$roomCode": {
+        ".read": "auth != null",
+
+        "meta": {
+          ".write": "auth != null && (!data.exists() || data.child('hostUid').val() === auth.uid)",
+          ".validate": "newData.hasChildren(['hostUid', 'mapId', 'laps', 'state'])",
+          "hostUid": { ".validate": "newData.isString() && newData.val() === auth.uid" },
+          "mapId": { ".validate": "newData.isString() && newData.val().length <= 32" },
+          "laps": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10" },
+          "state": { ".validate": "newData.isString() && newData.val().matches(/^(lobby|ready|racing|paused|finished)$/)" },
+          "startedAt": { ".validate": "newData.isNumber()" },
+          "serverNow": { ".write": false }
+        },
+
+        "players": {
+          ".read": "auth != null",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.hasChildren(['nickname', 'slot', 'ready'])",
+            "nickname": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12" },
+            "slot": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 20" },
+            "ready": { ".validate": "newData.isBoolean()" },
+            "carId": { ".validate": "newData.isString() && newData.val().length <= 32" },
+            "color": { ".validate": "newData.isString() && newData.val().length <= 9" },
+            "lap": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10" },
+            "progress": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 1" },
+            "lateral": { ".validate": "newData.isNumber() && newData.val() >= -80 && newData.val() <= 80" },
+            "speed": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 90" },
+            "yaw": { ".validate": "newData.isNumber() && newData.val() >= -3.15 && newData.val() <= 3.15" },
+            "updatedAt": { ".validate": "newData.isNumber()" },
+            "finishedAt": { ".validate": "newData.isNumber()" }
+          }
+        },
+
+        "quiz": {
+          ".read": "auth != null",
+          ".write": false,
+          "$quizId": {
+            "question": { ".validate": "newData.isString() && newData.val().length <= 200" },
+            "choices": { ".validate": "newData.hasChildren()" },
+            "startedAt": { ".validate": "newData.isNumber()" },
+            "endsAt": { ".validate": "newData.isNumber()" },
+            "correctIndex": { ".read": false, ".write": false }
+          }
+        },
+
+        "answers": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && auth.uid === $uid",
+            "$quizId": {
+              ".validate": "newData.hasChildren(['choice', 'at'])",
+              "choice": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3" },
+              "at": { ".validate": "newData.isNumber()" },
+              "correct": { ".read": false, ".write": false, ".validate": false }
+            }
+          }
+        },
+
+        "items": {
+          "$uid": {
+            ".read": "auth != null",
+            ".write": "auth != null && auth.uid === $uid",
+            "slots": {
+              "0": { ".validate": "newData.isString() || newData.val() === null" },
+              "1": { ".validate": "newData.isString() || newData.val() === null" }
+            },
+            "usedAt": { ".validate": "newData.isNumber()" }
+          }
+        },
+
+        "events": {
+          ".read": "auth != null",
+          ".write": "auth != null",
+          "$eventId": {
+            ".validate": "newData.hasChildren(['type', 'fromUid', 'at'])",
+            "type": { ".validate": "newData.isString() && newData.val().length <= 24" },
+            "fromUid": { ".validate": "newData.isString() && newData.val() === auth.uid" },
+            "toUid": { ".validate": "newData.isString()" },
+            "at": { ".validate": "newData.isNumber()" }
+          }
+        },
+
+        "results": {
+          ".read": "auth != null",
+          ".write": "auth != null",
+          "$uid": {
+            "finishTime": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "correct": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "total": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "rank": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 20" }
+          }
+        }
+      }
+    }
+  }
+}

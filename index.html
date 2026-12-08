@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#070b18" />
+  <meta name="description" content="성경 퀴즈 레이싱 — 고품질 3D 멀티플레이 성경 퀴즈 레이싱 게임" />
+  <title>성경 퀴즈 레이싱 · Bible Quiz Racing</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23070b18'/%3E%3Ctext y='.9em' x='50' font-size='62' text-anchor='middle'%3E%F0%9F%8F%8E%EF%B8%8F%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles/main.css" />
+
+  <!-- Three.js는 import map으로 CDN에서 불러옵니다. (빌드 도구 불필요 · GitHub Pages 그대로 배포 가능) -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="scene"></canvas>
+
+    <!-- ───────────────────────── HUD ───────────────────────── -->
+    <div id="hud" class="hud" aria-live="polite">
+      <div class="hud-vignette" aria-hidden="true"></div>
+
+      <!-- 좌상단: 랩 / 타이머 -->
+      <section class="panel lap-panel">
+        <div class="lap-line">
+          <span class="label">LAP</span>
+          <span class="lap-value"><b id="lap-current">1</b><i>/</i><span id="lap-total">3</span></span>
+        </div>
+        <div class="timer" id="race-timer">00:00.00</div>
+        <div class="lap-dots" id="lap-dots" aria-hidden="true"></div>
+      </section>
+
+      <!-- 중앙 상단: 퀴즈 알림 자리(placeholder) + 이벤트 피드 -->
+      <section class="top-center">
+        <div class="quiz-slot" id="quiz-slot">
+          <span class="quiz-slot-icon">✦</span>
+          <span id="quiz-slot-text">퀴즈 알림</span>
+          <span class="quiz-slot-bar"><i id="quiz-slot-progress"></i></span>
+        </div>
+        <div class="event-feed" id="event-feed"></div>
+      </section>
+
+      <!-- 우상단: 순위 / 연속 정답 -->
+      <section class="panel rank-panel">
+        <div class="rank-line">
+          <span class="label">순위</span>
+          <span class="rank-value"><b id="rank-current">1</b><i>/</i><span id="rank-total">4</span></span>
+        </div>
+        <div class="streak-line">
+          <span class="label">연속 정답</span>
+          <span class="streak-value"><b id="streak-count">0</b><em>연속</em></span>
+        </div>
+      </section>
+
+      <!-- 좌하단: 미니맵 -->
+      <section class="panel minimap-panel">
+        <div class="panel-title">코스</div>
+        <canvas id="minimap" width="220" height="220"></canvas>
+      </section>
+
+      <!-- 우하단: 속도계 -->
+      <section class="speedo-panel">
+        <canvas id="speedometer" width="260" height="260"></canvas>
+        <div class="speedo-digital">
+          <span id="speed-value">0</span><em>km/h</em>
+        </div>
+        <div class="gear" id="gear-value">D</div>
+      </section>
+
+      <!-- 우측 중앙: 아이템 슬롯 -->
+      <section class="item-panel">
+        <div class="item-slots">
+          <div class="item-slot" id="item-slot-0"><span class="item-name">빈 슬롯</span></div>
+          <div class="item-slot" id="item-slot-1"><span class="item-name">빈 슬롯</span></div>
+        </div>
+        <div class="item-hint"><kbd>F</kbd> 사용</div>
+      </section>
+
+      <!-- 하단 안내 -->
+      <div class="key-hints">
+        <span><kbd>←</kbd><kbd>→</kbd> 조향</span>
+        <span><kbd>F</kbd> 아이템</span>
+        <span><kbd>C</kbd> 시점</span>
+        <span><kbd>1</kbd>~<kbd>4</kbd> 정답</span>
+        <span><kbd>M</kbd> 소리</span>
+      </div>
+
+      <!-- 퀴즈 패널 -->
+      <section class="quiz-panel" id="quiz-panel" hidden>
+        <header class="quiz-head">
+          <span class="quiz-badge">폭탄 퀴즈</span>
+          <div class="quiz-timer">
+            <svg viewBox="0 0 60 60" aria-hidden="true">
+              <circle class="qt-bg" cx="30" cy="30" r="25"></circle>
+              <circle class="qt-fg" id="quiz-ring" cx="30" cy="30" r="25"></circle>
+            </svg>
+            <b id="quiz-seconds">10</b>
+          </div>
+        </header>
+        <p class="quiz-question" id="quiz-question"></p>
+        <div class="quiz-choices" id="quiz-choices"></div>
+        <div class="quiz-feedback" id="quiz-feedback"></div>
+        <div class="quiz-tip"><span id="quiz-reveal"></span></div>
+      </section>
+
+      <!-- 토스트 -->
+      <div class="toast" id="toast"></div>
+
+      <!-- 피격/부스트 색 오버레이 -->
+      <div class="fx-overlay" id="fx-overlay" aria-hidden="true"></div>
+
+      <!-- 터치 조작 (모바일) -->
+      <div class="touch-controls" id="touch-controls">
+        <button class="touch-btn touch-left" data-touch="left" aria-label="왼쪽">◀</button>
+        <button class="touch-btn touch-right" data-touch="right" aria-label="오른쪽">▶</button>
+        <button class="touch-btn touch-item" data-touch="item" aria-label="아이템">F</button>
+      </div>
+    </div>
+
+    <!-- ───────────────────────── 시작 화면 ───────────────────────── -->
+    <div class="screen start-screen" id="start-screen">
+      <div class="start-glow" aria-hidden="true"></div>
+      <header class="title-block">
+        <p class="eyebrow">BIBLE QUIZ RACING · NIGHT CIRCUIT</p>
+        <h1 class="game-title">성경 퀴즈<span>레이싱</span></h1>
+        <p class="game-sub">빛의 도시 서킷 · 3바퀴 · 폭탄 퀴즈를 피해라</p>
+      </header>
+
+      <div class="start-card">
+        <div class="start-card-head">
+          <span class="dot-live"></span>
+          <span>1차 빌드 (로컬 데모)</span>
+          <span class="build-tag">MILESTONE 1</span>
+        </div>
+        <ul class="start-list">
+          <li><kbd>←</kbd><kbd>→</kbd> 로 좌우 조향 · 자동 전진</li>
+          <li><kbd>F</kbd> 아이템 사용 · <kbd>C</kbd> 1인칭 / 3인칭 전환</li>
+          <li><kbd>1</kbd>~<kbd>4</kbd> 퀴즈 정답 (10초 제한)</li>
+          <li>트랙을 벗어나면 감속됩니다 · <kbd>R</kbd> 트랙 복귀</li>
+        </ul>
+        <button class="btn-start" id="btn-start">
+          <span>레이스 시작</span>
+          <i aria-hidden="true">▶</i>
+        </button>
+        <p class="start-note">Firebase 실연결·멀티플레이는 다음 단계에서 붙입니다. 지금은 3명의 연습 AI와 달립니다.</p>
+      </div>
+
+      <footer class="start-foot">© 예닮 레이싱 프로젝트 · Three.js WebGL</footer>
+    </div>
+
+    <!-- ───────────────────────── 카운트다운 ───────────────────────── -->
+    <div class="screen countdown-screen" id="countdown-screen" hidden>
+      <div class="countdown-num" id="countdown-num">3</div>
+      <div class="countdown-sub" id="countdown-sub">출발 준비</div>
+    </div>
+
+    <!-- ───────────────────────── 일시정지 ───────────────────────── -->
+    <div class="screen pause-screen" id="pause-screen" hidden>
+      <div class="modal">
+        <h2>일시정지</h2>
+        <p>잠시 숨 고르는 중…</p>
+        <button class="btn-start" id="btn-resume"><span>계속하기</span><i>▶</i></button>
+        <button class="btn-ghost" id="btn-restart">처음부터 다시</button>
+      </div>
+    </div>
+
+    <!-- ───────────────────────── 결과 화면 ───────────────────────── -->
+    <div class="screen result-screen" id="result-screen" hidden>
+      <div class="result-card">
+        <p class="eyebrow">RACE COMPLETE</p>
+        <h2 id="result-title">완주!</h2>
+        <p class="result-sub" id="result-sub"></p>
+        <table class="result-table">
+          <thead>
+            <tr><th>순위</th><th>이름</th><th>완주 시간</th><th>정답률</th></tr>
+          </thead>
+          <tbody id="result-body"></tbody>
+        </table>
+        <div class="result-actions">
+          <button class="btn-start" id="btn-again"><span>다시 도전</span><i>↻</i></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 로딩 -->
+    <div class="screen loading-screen" id="loading-screen">
+      <div class="loader">
+        <div class="loader-ring"></div>
+        <p>트랙을 만들고 있어요…</p>
+      </div>
+    </div>
+
+    <noscript class="noscript">이 게임은 JavaScript가 필요합니다.</noscript>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
