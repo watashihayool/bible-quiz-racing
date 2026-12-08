@@ -12,7 +12,7 @@
 | 항목 | 값 |
 |---|---|
 | 저장소 | https://github.com/watashihayool/bible-quiz-racing (public) |
-| 배포 브랜치 | `main`, `gh-pages` (같은 내용 · 커밋 `286847a`) |
+| 배포 브랜치 | `main`, `gh-pages` (같은 커밋으로 동기화 · 1차 빌드 `286847a`) |
 | GitHub Pages | **활성** — source `gh-pages` / `/`, HTTPS 적용 |
 | 접속 URL (확정 · HTTP 200 확인) | **https://watashihayool.github.io/bible-quiz-racing/** |
 
