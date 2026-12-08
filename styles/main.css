@@ -359,42 +359,42 @@ kbd {
   margin-right: 3px;
 }
 
-/* ── 퀴즈 패널 ────────────────────────────────────────────────────────── */
+/* ── 퀴즈 패널 (상단 배치로 차량·트랙 시야 확보) ─────────────────────── */
 .quiz-panel {
   position: absolute;
   left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: min(660px, 88vw);
-  padding: 20px 24px 22px;
-  border-radius: 20px;
+  top: 72px;
+  transform: translateX(-50%);
+  width: min(560px, 74vw);
+  padding: 12px 18px 14px;
+  border-radius: 16px;
   background:
-    linear-gradient(160deg, rgba(34, 12, 38, 0.92), rgba(8, 12, 26, 0.92)),
-    radial-gradient(120% 80% at 20% 0%, rgba(255, 62, 165, 0.18), transparent 60%);
-  border: 1px solid rgba(255, 62, 165, 0.45);
-  box-shadow: 0 0 60px rgba(255, 62, 165, 0.18), 0 24px 80px rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(16px);
-  animation: quiz-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    linear-gradient(160deg, rgba(28, 12, 34, 0.78), rgba(8, 12, 26, 0.80)),
+    radial-gradient(120% 80% at 20% 0%, rgba(255, 62, 165, 0.14), transparent 60%);
+  border: 1px solid rgba(255, 62, 165, 0.42);
+  box-shadow: 0 0 40px rgba(255, 62, 165, 0.14), 0 14px 44px rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(12px);
+  animation: quiz-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: auto;
 }
 .quiz-panel[hidden] { display: none; }
 @keyframes quiz-in {
-  from { opacity: 0; transform: translate(-50%, -46%) scale(0.96); }
-  to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  from { opacity: 0; transform: translate(-50%, -10px) scale(0.97); }
+  to   { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 
 .quiz-head { display: flex; align-items: center; justify-content: space-between; }
 .quiz-badge {
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.2em;
   color: #ffd7ec;
-  padding: 5px 11px;
+  padding: 4px 10px;
   border-radius: 999px;
   background: linear-gradient(90deg, rgba(255, 62, 165, 0.24), rgba(255, 62, 165, 0.06));
   border: 1px solid rgba(255, 62, 165, 0.4);
 }
-.quiz-timer { position: relative; width: 52px; height: 52px; }
+.quiz-timer { position: relative; width: 40px; height: 40px; }
 .quiz-timer svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .quiz-timer circle { fill: none; stroke-width: 4; }
 .qt-bg { stroke: rgba(255, 255, 255, 0.1); }
@@ -411,15 +411,15 @@ kbd {
   inset: 0;
   display: grid;
   place-items: center;
-  font-size: 16px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 
 .quiz-question {
-  margin: 14px 0 16px;
-  font-size: clamp(17px, 2.2vw, 21px);
+  margin: 8px 0 10px;
+  font-size: clamp(14px, 1.8vw, 17px);
   font-weight: 700;
-  line-height: 1.45;
+  line-height: 1.4;
   letter-spacing: -0.01em;
   color: #f6f2ff;
 }
@@ -427,17 +427,17 @@ kbd {
 .quiz-choices {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 8px;
 }
 .choice {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 12px;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
   border: 1px solid rgba(147, 164, 196, 0.24);
-  background: rgba(12, 18, 34, 0.72);
-  font-size: 14px;
+  background: rgba(12, 18, 34, 0.68);
+  font-size: 13px;
   color: #e6eeff;
   text-align: left;
   cursor: pointer;

@@ -419,7 +419,7 @@ export class Car {
     this.wheelSpin = 0;
     this.progress = 0;
     this.prevProgress = 0;
-    this.lap = 0;
+    this.lap = -1;
     this.lateral = 0;
     this.hintIndex = null;
     this.stunTimer = 0;
@@ -442,7 +442,7 @@ export class Car {
     this.steerSmooth = 0;
     this.progress = spawn.progress;
     this.prevProgress = spawn.progress;
-    this.lap = 0;
+    this.lap = -1;
     this.lateral = -3.2;
     this.hintIndex = null;
     this.stunTimer = 0;
@@ -520,7 +520,7 @@ export class Car {
       let diff = desired - this.yaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      steerTarget = THREE.MathUtils.clamp(diff * 2.4, -1, 1);
+      steerTarget = THREE.MathUtils.clamp(-diff * 2.4, -1, 1);
     }
 
     this.steerSmooth += (steerTarget - this.steerSmooth) * Math.min(1, CONFIG.steerResponse * dt);
@@ -554,7 +554,7 @@ export class Car {
     if (racing && this.stunTimer <= 0) {
       const authority = 0.42 + 0.58 * Math.min(1, this.speed / 26);
       const offroadGrip = this.offroad ? 0.72 : 1;
-      this.yaw += this.steerSmooth * CONFIG.steerRate * authority * offroadGrip * dt;
+      this.yaw -= this.steerSmooth * CONFIG.steerRate * authority * offroadGrip * dt;
     }
 
     // ── 이동 ────────────────────────────────────────────────
@@ -605,7 +605,7 @@ export class Car {
     this.group.rotation.y = this.yaw;
 
     const speedRatio = Math.min(this.speed / CONFIG.cruiseSpeed, 1.5);
-    const roll = -this.steerSmooth * speedRatio * 0.085;
+    const roll = this.steerSmooth * speedRatio * 0.085;
     const pitch = THREE.MathUtils.clamp(-this.accelVisual * 0.004, -0.045, 0.045) + (this.isBoosting ? 0.012 : 0);
     this.group.rotation.z = roll;
     this.group.rotation.x = pitch;
@@ -614,7 +614,7 @@ export class Car {
     this.wheelSpin += (this.speed / WHEEL_R) * dt;
     for (const w of this.wheels) {
       w.spin.rotation.x = this.wheelSpin;
-      if (w.isFront) w.steer.rotation.y = this.steerSmooth * 0.46;
+      if (w.isFront) w.steer.rotation.y = -this.steerSmooth * 0.46;
     }
 
     // 화염 / 언더글로우 애니메이션

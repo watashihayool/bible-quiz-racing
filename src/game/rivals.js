@@ -36,7 +36,7 @@ class Rival {
 
     this.startProgress = 0.986 + setup.offset;
     this.progress = this.startProgress;
-    this.lap = 0;
+    this.lap = -1;
     this.wheelSpin = 0;
     this.lateral = setup.lane;
     this.finished = false;
@@ -51,7 +51,7 @@ class Rival {
 
   reset() {
     this.progress = this.startProgress;
-    this.lap = 0;
+    this.lap = -1;
     this.speed = this.baseSpeed;
     this.finished = false;
     this.finishTime = null;
