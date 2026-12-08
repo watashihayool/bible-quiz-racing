@@ -392,7 +392,7 @@ export class Game {
 
   _updateHudStatic() {
     const rank = this._rank();
-    this.hud.setLap(Math.min(this.car.lap + 1, CONFIG.laps), CONFIG.laps);
+    this.hud.setLap(Math.max(1, Math.min(this.car.lap + 1, CONFIG.laps)), CONFIG.laps);
     this.hud.setTimer(this.raceTime);
     this.hud.setRank(rank, CONFIG.totalRacers);
     this.hud.setStreak(this.quiz.streak);
