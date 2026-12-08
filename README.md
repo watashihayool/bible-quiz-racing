@@ -7,6 +7,17 @@
 - **다음 단계**: Firebase 실연결(Google 로그인), 20인 Realtime 동기화, 운영자 화면
 - Firebase 프로젝트(`bible-quiz-racing`, Spark 무료)와 설정값은 이미 준비되어 있고, 코드에서는 `src/config/firebase.js`의 stub만 채우면 됩니다.
 
+## 배포 현황 (2026-12-08)
+
+| 항목 | 값 |
+|---|---|
+| 저장소 | https://github.com/watashihayool/bible-quiz-racing (public) |
+| 배포 브랜치 | `main`, `gh-pages` (같은 내용 · 커밋 `286847a`) |
+| GitHub Pages | **활성** — source `gh-pages` / `/`, HTTPS 적용 |
+| 접속 URL (확정 · HTTP 200 확인) | **https://watashihayool.github.io/bible-quiz-racing/** |
+
+`gh-pages` 브랜치를 push하면 Pages가 자동으로 빌드합니다. 수정 사항은 `main`과 `gh-pages` 두 브랜치에 모두 올려야 사이트에 반영됩니다.
+
 ---
 
 ## 실행 방법
@@ -132,17 +143,21 @@ projects/bible-quiz-racing/
 
 - [ ] `notes/firebase_config.json` 값이 `src/config/firebase.js`와 같은지 확인
 - [ ] `firebase/database.rules.json`을 콘솔 Realtime Database > 규칙에 게시
-- [ ] Authentication > 승인된 도메인에 GitHub Pages 도메인 추가 (`<아이디>.github.io`)
+- [ ] Authentication > 승인된 도메인에 GitHub Pages 도메인 추가 (`watashihayool.github.io`)
 - [ ] `index.html` import map에 firebase SDK 추가, `getFirebase()` 주석 해제
 - [ ] `net/index.js`의 `RoomClient`를 Firebase 구현으로 교체
 - [ ] (선택) Blaze + Cloud Functions로 서버 판정 — **결제 수단 등록 전 사용자 동의 필요**
 
 ## GitHub Pages 배포
 
-1. 이 폴더(`projects/bible-quiz-racing/`)를 저장소 루트로 올리거나, `docs/`에 복사
-2. Settings > Pages > Branch: `main` / `/root` 선택
-3. 배포 URL을 Firebase 승인 도메인에 추가
+이미 배포되어 있습니다(2026-12-08). 이후 수정할 때:
+
+1. `work/bible-quiz-racing-deploy/`(또는 이 폴더)를 저장소 체크아웃에 복사
+2. `main`과 `gh-pages` 브랜치에 모두 push (Pages는 `gh-pages` / `/`를 바라봄)
+3. 1~2분 뒤 Pages 빌드가 끝나면 https://watashihayool.github.io/bible-quiz-racing/ 에 반영
 4. `index.html`·`src/`·`styles/`의 경로는 모두 상대 경로라서 하위 경로 배포에도 그대로 동작합니다.
+
+배포 스크립트: `work/bible-quiz-racing-deploy/push.sh` (main + gh-pages push 후 Pages 상태 출력)
 
 ---
 
