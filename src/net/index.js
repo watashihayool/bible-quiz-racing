@@ -216,6 +216,18 @@ export class RoomClient {
     });
   }
 
+  async updateCustomization({ color, bodyShape, character, accessory }) {
+    if (!this.roomCode || !this.user || this.isHost) return;
+    const { db } = getFirebase();
+    await update(ref(db, `rooms/${this.roomCode}/players/${this.user.uid}`), {
+      color,
+      carId: bodyShape,
+      character,
+      accessory,
+      updatedAt: Date.now(),
+    });
+  }
+
   async kickPlayer(targetUid) {
     if (!this.roomCode || !this.isHost) return;
     const { db } = getFirebase();

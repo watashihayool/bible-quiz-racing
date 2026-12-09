@@ -24,6 +24,10 @@ export class LobbyController {
       customAcc: document.getElementById('custom-acc'),
       customColor: document.getElementById('custom-color'),
       customSwatches: document.getElementById('custom-swatches'),
+      lobbyShape: document.getElementById('lobby-shape'),
+      lobbyChar: document.getElementById('lobby-char'),
+      lobbyAcc: document.getElementById('lobby-acc'),
+      lobbyColor: document.getElementById('lobby-color'),
       btnCreate: document.getElementById('btn-create-room'),
       btnJoin: document.getElementById('btn-join-room'),
       roomCodeInput: document.getElementById('mp-room-code'),
@@ -95,7 +99,18 @@ export class LobbyController {
     };
   }
 
-  _applyCustomization() {
+  _applyCustomization(fromLobby = false) {
+    if (fromLobby) {
+      if (this.el.customShape && this.el.lobbyShape) this.el.customShape.value = this.el.lobbyShape.value;
+      if (this.el.customChar && this.el.lobbyChar) this.el.customChar.value = this.el.lobbyChar.value;
+      if (this.el.customAcc && this.el.lobbyAcc) this.el.customAcc.value = this.el.lobbyAcc.value;
+      if (this.el.customColor && this.el.lobbyColor) this.el.customColor.value = this.el.lobbyColor.value;
+    } else {
+      if (this.el.lobbyShape && this.el.customShape) this.el.lobbyShape.value = this.el.customShape.value;
+      if (this.el.lobbyChar && this.el.customChar) this.el.lobbyChar.value = this.el.customChar.value;
+      if (this.el.lobbyAcc && this.el.customAcc) this.el.lobbyAcc.value = this.el.customAcc.value;
+      if (this.el.lobbyColor && this.el.customColor) this.el.lobbyColor.value = this.el.customColor.value;
+    }
     const c = this._getCustomization();
     const hex = parseInt(c.color.replace('#', ''), 16) || 0x2bd2ff;
     this.game.setCustomization({
@@ -104,13 +119,20 @@ export class LobbyController {
       character: c.character,
       accessory: c.accessory,
     });
+    if (room.roomCode && !room.isHost) {
+      room.updateCustomization(c).catch(() => {});
+    }
   }
 
   _bind() {
-    this.el.customShape?.addEventListener('change', () => this._applyCustomization());
-    this.el.customChar?.addEventListener('change', () => this._applyCustomization());
-    this.el.customAcc?.addEventListener('change', () => this._applyCustomization());
-    this.el.customColor?.addEventListener('input', () => this._applyCustomization());
+    this.el.customShape?.addEventListener('change', () => this._applyCustomization(false));
+    this.el.customChar?.addEventListener('change', () => this._applyCustomization(false));
+    this.el.customAcc?.addEventListener('change', () => this._applyCustomization(false));
+    this.el.customColor?.addEventListener('input', () => this._applyCustomization(false));
+    this.el.lobbyShape?.addEventListener('change', () => this._applyCustomization(true));
+    this.el.lobbyChar?.addEventListener('change', () => this._applyCustomization(true));
+    this.el.lobbyAcc?.addEventListener('change', () => this._applyCustomization(true));
+    this.el.lobbyColor?.addEventListener('input', () => this._applyCustomization(true));
     this.el.customSwatches?.querySelectorAll('[data-col]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (this.el.customColor) this.el.customColor.value = btn.dataset.col;
@@ -222,11 +244,15 @@ export class LobbyController {
           const isMe = p.uid === myUid;
           const cls = ['lobby-slot', isMe ? 'is-me' : '', p.ready ? 'is-ready' : ''].filter(Boolean).join(' ');
           const kickBtn = room.isHost ? `<button class="slot-kick" data-kick="${p.uid}">강퇴</button>` : '';
+          const shapeMap = { classic: '클래식', sport: '스포츠', jeep: '버기', formula: '포뮬러', truck: '트럭' };
+          const charMap = { helmet: '헬멧', bunny: '토끼', crown: '왕관', angel: '천사', cat: '고양이' };
+          const look = `${shapeMap[p.carId] || '클래식'} · ${charMap[p.character] || '헬멧'}`;
           html += `
             <div class="${cls}">
               ${kickBtn}
               <div class="slot-top"><span>#${i + 1}</span><span class="slot-color" style="background:${p.color || '#38bdf8'}"></span></div>
               <div class="slot-name">${p.nickname}</div>
+              <div class="slot-look">${look}</div>
               <div class="slot-state">${p.ready ? 'READY' : 'WAIT'}</div>
             </div>`;
         }

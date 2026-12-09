@@ -130,8 +130,7 @@
       <div class="start-card">
         <div class="start-card-head">
           <span class="dot-live"></span>
-          <span>2단계 · 온라인 멀티플레이 준비</span>
-          <span class="build-tag">MILESTONE 2</span>
+          <span>온라인 멀티플레이 · 싱글 연습</span>
         </div>
         <div class="custom-box" id="custom-box">
           <div class="custom-title">내 카트 &amp; 캐릭터 꾸미기</div>
@@ -141,6 +140,8 @@
                 <option value="classic">동글 클래식</option>
                 <option value="sport">스피드 스포츠</option>
                 <option value="jeep">튼튼 버기</option>
+                <option value="formula">날렵 포뮬러</option>
+                <option value="truck">미니 트럭</option>
               </select>
             </label>
             <label>캐릭터
@@ -149,6 +150,7 @@
                 <option value="bunny">토끼 귀</option>
                 <option value="crown">금빛 왕관</option>
                 <option value="angel">천사 링</option>
+                <option value="cat">고양이 귀</option>
               </select>
             </label>
             <label>악세사리
@@ -157,6 +159,7 @@
                 <option value="wing">천사 날개</option>
                 <option value="flag">응원 깃발</option>
                 <option value="halo">골드 링</option>
+                <option value="antenna">별 안테나</option>
               </select>
             </label>
             <label>자동차 색
@@ -168,6 +171,8 @@
                   <button type="button" data-col="#facc15" style="background:#facc15" aria-label="골드"></button>
                   <button type="button" data-col="#4ade80" style="background:#4ade80" aria-label="민트"></button>
                   <button type="button" data-col="#a78bfa" style="background:#a78bfa" aria-label="라벤더"></button>
+                  <button type="button" data-col="#fb923c" style="background:#fb923c" aria-label="오렌지"></button>
+                  <button type="button" data-col="#2dd4bf" style="background:#2dd4bf" aria-label="틸"></button>
                   <button type="button" data-col="#f8fafc" style="background:#f8fafc" aria-label="화이트"></button>
                 </div>
               </div>
@@ -227,6 +232,30 @@
         <div class="lobby-grid" id="lobby-grid"></div>
 
         <div class="lobby-foot" id="lobby-player-controls">
+          <div class="lobby-custom-bar" id="lobby-custom-bar">
+            <select id="lobby-shape" title="자동차 모양">
+              <option value="classic">동글 클래식</option>
+              <option value="sport">스피드 스포츠</option>
+              <option value="jeep">튼튼 버기</option>
+              <option value="formula">날렵 포뮬러</option>
+              <option value="truck">미니 트럭</option>
+            </select>
+            <select id="lobby-char" title="캐릭터">
+              <option value="helmet">헬멧 레이서</option>
+              <option value="bunny">토끼 귀</option>
+              <option value="crown">금빛 왕관</option>
+              <option value="angel">천사 링</option>
+              <option value="cat">고양이 귀</option>
+            </select>
+            <select id="lobby-acc" title="악세사리">
+              <option value="none">악세사리 없음</option>
+              <option value="wing">천사 날개</option>
+              <option value="flag">응원 깃발</option>
+              <option value="halo">골드 링</option>
+              <option value="antenna">별 안테나</option>
+            </select>
+            <input type="color" id="lobby-color" value="#2bd2ff" title="자동차 색" />
+          </div>
           <button class="btn-start" id="btn-toggle-ready"><span>준비 완료 (READY)</span><i>✓</i></button>
           <p class="lobby-hint">모든 참가자가 READY가 되면 운영자가 경기를 시작합니다.</p>
         </div>

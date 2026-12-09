@@ -83,32 +83,44 @@ export function createCarModel({
 
   const paint = paintMaterial(bodyColor);
 
-  // 1) 자동차 모양 (classic / sport / jeep)
+  // 1) 자동차 모양 (classic / sport / jeep / formula / truck)
   const isSport = bodyShape === 'sport';
   const isJeep = bodyShape === 'jeep';
-  const chassisH = isJeep ? 0.72 : isSport ? 0.44 : 0.56;
-  const chassisW = isSport ? 1.68 : 1.78;
-  const chassis = new THREE.Mesh(new RoundedBoxGeometry(chassisW, chassisH, 3.25, 6, isSport ? 0.16 : 0.26), paint);
-  chassis.position.set(0, isJeep ? 0.56 : 0.48, -0.05);
+  const isFormula = bodyShape === 'formula';
+  const isTruck = bodyShape === 'truck';
+  const chassisH = isJeep ? 0.72 : isTruck ? 0.68 : isFormula ? 0.34 : isSport ? 0.44 : 0.56;
+  const chassisW = isFormula ? 1.38 : isSport ? 1.68 : isTruck ? 1.92 : 1.78;
+  const chassis = new THREE.Mesh(
+    new RoundedBoxGeometry(chassisW, chassisH, isFormula ? 3.55 : 3.25, 6, isSport || isFormula ? 0.14 : 0.26),
+    paint
+  );
+  chassis.position.set(0, isJeep ? 0.56 : isFormula ? 0.38 : 0.48, -0.05);
   chassis.castShadow = true;
   visuals.add(chassis);
 
   // 둥근 보닛 노즈 (앞쪽) + 레이싱 스트라이프
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(isSport ? 0.78 : 0.84, 20, 14), paint);
-  nose.scale.set(isSport ? 0.92 : 1.0, isSport ? 0.36 : 0.44, isSport ? 1.25 : 1.05);
-  nose.position.set(0, isJeep ? 0.58 : 0.5, isSport ? 1.44 : 1.32);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(isFormula ? 0.58 : isSport ? 0.78 : 0.84, 20, 14), paint);
+  nose.scale.set(isFormula ? 0.75 : isSport ? 0.92 : 1.0, isFormula ? 0.32 : isSport ? 0.36 : 0.44, isFormula ? 1.45 : isSport ? 1.25 : 1.05);
+  nose.position.set(0, isJeep ? 0.58 : isFormula ? 0.42 : 0.5, isSport || isFormula ? 1.48 : 1.32);
   nose.castShadow = true;
   visuals.add(nose);
 
   const racingStripe = new THREE.Mesh(new RoundedBoxGeometry(0.36, 0.06, 1.45, 3, 0.03), whiteMat);
-  racingStripe.position.set(0, isJeep ? 0.92 : isSport ? 0.72 : 0.78, 0.96);
+  racingStripe.position.set(0, isJeep ? 0.92 : isFormula ? 0.58 : isSport ? 0.72 : 0.78, 0.96);
   visuals.add(racingStripe);
 
   if (isJeep) {
-    // 버기형 롤케이지 바
     const rollBar = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.07, 8, 20, Math.PI), whiteMat);
     rollBar.position.set(0, 1.05, -0.58);
     visuals.add(rollBar);
+  } else if (isFormula) {
+    const frontWing = new THREE.Mesh(new RoundedBoxGeometry(2.15, 0.09, 0.45, 3, 0.03), whiteMat);
+    frontWing.position.set(0, 0.28, 1.85);
+    visuals.add(frontWing);
+  } else if (isTruck) {
+    const cab = new THREE.Mesh(new RoundedBoxGeometry(1.65, 0.65, 1.15, 5, 0.16), whiteMat);
+    cab.position.set(0, 1.08, 0.42);
+    visuals.add(cab);
   }
 
   // 둥글둥글 앞뒤 화이트 범퍼 튜브
@@ -255,11 +267,19 @@ export function createCarModel({
     halo.rotation.x = Math.PI / 2;
     halo.position.set(0, 2.08, -0.15);
     driverGroup.add(halo);
+  } else if (character === 'cat') {
+    for (const side of [-1, 1]) {
+      const catEar = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.28, 4), paint);
+      catEar.position.set(side * 0.24, 1.94, -0.15);
+      catEar.rotation.z = -side * 0.22;
+      catEar.rotation.y = Math.PI / 4;
+      driverGroup.add(catEar);
+    }
   }
 
   visuals.add(driverGroup);
 
-  // 악세사리 커스터마이징 (wing / flag / halo)
+  // 악세사리 커스터마이징 (wing / flag / halo / antenna)
   if (accessory === 'wing') {
     for (const side of [-1, 1]) {
       const wingBlade = new THREE.Mesh(new RoundedBoxGeometry(0.85, 0.09, 0.48, 3, 0.04), whiteMat);
@@ -282,6 +302,13 @@ export function createCarModel({
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.06, 10, 24), goldMat);
     ring.position.set(0, 1.15, -1.65);
     visuals.add(ring);
+  } else if (accessory === 'antenna') {
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.1, 8), whiteMat);
+    rod.position.set(0.68, 1.25, -1.45);
+    visuals.add(rod);
+    const starBall = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), goldMat);
+    starBall.position.set(0.68, 1.84, -1.45);
+    visuals.add(starBall);
   }
 
   // 1인칭 전환 시 가릴 상단 캐빈/드라이버 참조

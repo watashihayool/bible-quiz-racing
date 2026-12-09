@@ -89,8 +89,9 @@ class Rival {
 
   applyBump(dLateral, dSpeed = 0) {
     this.bumpLateral = THREE.MathUtils.clamp(this.bumpLateral + dLateral, -6.5, 6.5);
+    this.lateral = THREE.MathUtils.clamp(this.lateral + dLateral * 0.45, -11.0, 11.0);
     this.speed = Math.max(8, this.speed + dSpeed);
-    this.bumpRoll = THREE.MathUtils.clamp(-dLateral * 0.08, -0.2, 0.2);
+    this.bumpRoll = THREE.MathUtils.clamp(-dLateral * 0.1, -0.22, 0.22);
   }
 
   setProgress(progress, lap) {

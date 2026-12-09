@@ -434,11 +434,12 @@ export class Game {
   // ── 차체끼리 물리 충돌(범핑) ─────────────────────────────
   _resolveCarCollisions(dt) {
     if (this._bumpCooldown > 0) this._bumpCooldown -= dt;
-    const minDist = 3.05;
+    const minDist = 3.35;
     const minDist2 = minDist * minDist;
 
     // 1) 플레이어 ↔ AI 충돌
     for (const r of this.rivals.rivals) {
+      if (!r.group.visible) continue;
       const rx = r.group.position.x;
       const rz = r.group.position.z;
       const dx = this.car.position.x - rx;
@@ -450,30 +451,67 @@ export class Game {
         const nz = dz / d;
         const overlap = minDist - d;
 
-        // 위치 분리
-        this.car.position.x += nx * overlap * 0.55;
-        this.car.position.z += nz * overlap * 0.55;
+        // 확실한 위치 분리 (뚫고 지나가지 않게)
+        this.car.position.x += nx * overlap * 0.85;
+        this.car.position.z += nz * overlap * 0.85;
 
-        // 트랙 좌측 벡터 기준 횡방향 튕김 계산
         const s = this.track.sampleAt(this.car.progress);
         const latPush = nx * s.l.x + nz * s.l.z;
         const alongPush = nx * s.t.x + nz * s.t.z;
 
-        // 플레이어 속도/기울기 반영
-        this.car._wallRoll = THREE.MathUtils.clamp(-latPush * 0.16, -0.18, 0.18);
-        this.car.speed = Math.max(12, this.car.speed + alongPush * 2.5 - 1.2);
-
-        // AI도 반대 방향으로 밀림
-        r.applyBump(-latPush * overlap * 1.4, -alongPush * 2.2);
+        this.car._wallRoll = THREE.MathUtils.clamp(-latPush * 0.22, -0.22, 0.22);
+        this.car.yaw -= latPush * 0.055;
+        if (alongPush < -0.35 && this.car.speed > r.speed) {
+          // 뒤에서 추돌한 경우: 내 차는 살짝 감속하고 앞차는 앞으로 밀림
+          this.car.speed = Math.max(14, r.speed * 0.88);
+          r.applyBump(-latPush * overlap * 1.8, 6.0);
+        } else {
+          this.car.speed = Math.max(14, this.car.speed + alongPush * 3.0 - 2.0);
+          r.applyBump(-latPush * overlap * 1.8, -alongPush * 2.5);
+        }
 
         if (this._bumpCooldown <= 0) {
-          this._bumpCooldown = 0.25;
-          this.cameraRig.addShake(0.22);
+          this._bumpCooldown = 0.22;
+          this.cameraRig.addShake(0.28);
           this.effects.dust(
             new THREE.Vector3((this.car.position.x + rx) * 0.5, this.car.group.position.y + 0.5, (this.car.position.z + rz) * 0.5),
             this.car.forward
           );
           this.audio.pickup?.();
+        }
+      }
+    }
+
+    // 1-b) 플레이어 ↔ 멀티플레이 원격 차량 충돌
+    if (this.isMultiplayer && !this.isHostSpectator) {
+      for (const rc of this.remoteCars.values()) {
+        const rx = rc.group.position.x;
+        const rz = rc.group.position.z;
+        const dx = this.car.position.x - rx;
+        const dz = this.car.position.z - rz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > 0.0001 && d2 < minDist2) {
+          const d = Math.sqrt(d2);
+          const nx = dx / d;
+          const nz = dz / d;
+          const overlap = minDist - d;
+          this.car.position.x += nx * overlap * 0.9;
+          this.car.position.z += nz * overlap * 0.9;
+          const s = this.track.sampleAt(this.car.progress);
+          const latPush = nx * s.l.x + nz * s.l.z;
+          const alongPush = nx * s.t.x + nz * s.t.z;
+          this.car._wallRoll = THREE.MathUtils.clamp(-latPush * 0.22, -0.22, 0.22);
+          this.car.yaw -= latPush * 0.055;
+          this.car.speed = Math.max(14, this.car.speed + alongPush * 2.5 - 2.2);
+          if (this._bumpCooldown <= 0) {
+            this._bumpCooldown = 0.22;
+            this.cameraRig.addShake(0.26);
+            this.effects.dust(
+              new THREE.Vector3((this.car.position.x + rx) * 0.5, this.car.group.position.y + 0.5, (this.car.position.z + rz) * 0.5),
+              this.car.forward
+            );
+            this.audio.pickup?.();
+          }
         }
       }
     }
