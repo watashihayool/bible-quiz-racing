@@ -24,10 +24,10 @@ function finish(c, { srgb = true, repeat = [1, 1], aniso = 8 } = {}) {
 }
 
 let _toonGrad = null;
-/** 귀여운 카툰 셀 셰이딩용 3단 그라데이션 맵 */
+/** 귀여운 카툰 셀 셰이딩용 밝은 3단 그라데이션 맵 */
 export function toonGradient() {
   if (_toonGrad) return _toonGrad;
-  const data = new Uint8Array([155, 210, 255]);
+  const data = new Uint8Array([190, 228, 255]);
   const tex = new THREE.DataTexture(data, 3, 1, THREE.RedFormat);
   tex.minFilter = THREE.NearestFilter;
   tex.magFilter = THREE.NearestFilter;
@@ -37,17 +37,17 @@ export function toonGradient() {
   return tex;
 }
 
-/** 카툰 트랙 도로: 깔끔하고 밝은 파스텔 슬레이트 */
+/** 카툰 트랙 도로: 밝고 산뜻한 라이트 슬레이트 */
 export function asphaltTexture() {
   const c = canvas(512, 512);
   const g = c.getContext('2d');
-  g.fillStyle = '#5e6a7e';
+  g.fillStyle = '#738299';
   g.fillRect(0, 0, 512, 512);
 
   // 부드러운 카툰 점박이 질감만 살짝
-  for (let i = 0; i < 1800; i++) {
+  for (let i = 0; i < 1600; i++) {
     const light = Math.random() > 0.5;
-    g.fillStyle = light ? 'rgba(255,255,255,0.045)' : 'rgba(30,40,60,0.05)';
+    g.fillStyle = light ? 'rgba(255,255,255,0.055)' : 'rgba(50,65,90,0.04)';
     const s = 2 + Math.random() * 2.5;
     g.fillRect(Math.random() * 512, Math.random() * 512, s, s);
   }

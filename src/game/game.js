@@ -106,16 +106,10 @@ export class Game {
       onMute: () => this.toggleMute(),
     });
 
-    this.car.onOffroad = () => {
-      this.hud.showToast('트랙 이탈! 속도가 줄어듭니다', 'warn', 1500);
-      this.cameraRig.addShake(0.25);
-    };
-    this.car.onWallHit = () => {
-      this.cameraRig.addShake(0.5);
-      this.hud.flashOverlay('danger', 260);
-    };
     this.car.onFinish = () => this.finish();
 
+    this._slipstreamT = 0;
+    this._bumpCooldown = 0;
     this._menuAngle = 0;
     this._bindResize();
     this._bindVisibility();
@@ -161,6 +155,8 @@ export class Game {
     this.rivals.reset();
     this.pickups.reset();
     this.items.reset();
+    this._slipstreamT = 0;
+    this._bumpCooldown = 0;
     this.hud.hideQuiz();
     this.hud.showPause(false);
     this.hud.showCountdown('3');
@@ -337,6 +333,12 @@ export class Game {
     this.car.update(dt, input, racing);
     this.rivals.update(dt, this.car.raceDistance);
 
+    if (racing) {
+      this._resolveCarCollisions(dt);
+      this._updateBoostPads(dt);
+      this._updateSlipstream(dt);
+    }
+
     // 랩 변화 알림
     if (this.car.lap !== this._lastLap) {
       this._lastLap = this.car.lap;
@@ -353,12 +355,13 @@ export class Game {
 
     if (racing) {
       this.quiz.update(dt, this.raceTime);
+      const rank = this._rank();
       this.pickups.update(dt, this.car, (type) => {
         const ok = this.items.grant(type);
         if (!ok) this.hud.showToast('아이템 슬롯이 가득 찼어요', 'warn', 1400);
         else this.hud.pushEvent(`${this.car.name} · ${ITEM_TYPES[type].name} 획득`);
         this.audio.pickup();
-      });
+      }, rank);
     }
 
     // 이펙트
@@ -400,6 +403,127 @@ export class Game {
         this._fpsChecked = true;
         this.hud.showToast('성능에 맞춰 해상도를 조정했습니다', '', 1800);
       }
+    }
+  }
+
+  // ── 차체끼리 물리 충돌(범핑) ─────────────────────────────
+  _resolveCarCollisions(dt) {
+    if (this._bumpCooldown > 0) this._bumpCooldown -= dt;
+    const minDist = 3.05;
+    const minDist2 = minDist * minDist;
+
+    // 1) 플레이어 ↔ AI 충돌
+    for (const r of this.rivals.rivals) {
+      const rx = r.group.position.x;
+      const rz = r.group.position.z;
+      const dx = this.car.position.x - rx;
+      const dz = this.car.position.z - rz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > 0.0001 && d2 < minDist2) {
+        const d = Math.sqrt(d2);
+        const nx = dx / d;
+        const nz = dz / d;
+        const overlap = minDist - d;
+
+        // 위치 분리
+        this.car.position.x += nx * overlap * 0.55;
+        this.car.position.z += nz * overlap * 0.55;
+
+        // 트랙 좌측 벡터 기준 횡방향 튕김 계산
+        const s = this.track.sampleAt(this.car.progress);
+        const latPush = nx * s.l.x + nz * s.l.z;
+        const alongPush = nx * s.t.x + nz * s.t.z;
+
+        // 플레이어 속도/기울기 반영
+        this.car._wallRoll = THREE.MathUtils.clamp(-latPush * 0.16, -0.18, 0.18);
+        this.car.speed = Math.max(12, this.car.speed + alongPush * 2.5 - 1.2);
+
+        // AI도 반대 방향으로 밀림
+        r.applyBump(-latPush * overlap * 1.4, -alongPush * 2.2);
+
+        if (this._bumpCooldown <= 0) {
+          this._bumpCooldown = 0.25;
+          this.cameraRig.addShake(0.22);
+          this.effects.dust(
+            new THREE.Vector3((this.car.position.x + rx) * 0.5, this.car.group.position.y + 0.5, (this.car.position.z + rz) * 0.5),
+            this.car.forward
+          );
+          this.audio.pickup?.();
+        }
+      }
+    }
+
+    // 2) AI ↔ AI 충돌
+    const list = this.rivals.rivals;
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i];
+        const b = list[j];
+        const dx = a.group.position.x - b.group.position.x;
+        const dz = a.group.position.z - b.group.position.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > 0.0001 && d2 < minDist2) {
+          const d = Math.sqrt(d2);
+          const overlap = minDist - d;
+          const s = this.track.sampleAt(a.progress);
+          const latPush = (dx / d) * s.l.x + (dz / d) * s.l.z;
+          a.applyBump(latPush * overlap * 0.9, 0);
+          b.applyBump(-latPush * overlap * 0.9, 0);
+        }
+      }
+    }
+  }
+
+  // ── 도로 위 부스트(가속) 발판 ────────────────────────────
+  _updateBoostPads(dt) {
+    if (!this.track.boostPads) return;
+    for (const pad of this.track.boostPads) {
+      if (pad.cooldown > 0) {
+        pad.cooldown -= dt;
+        continue;
+      }
+      const dx = this.car.position.x - pad.position.x;
+      const dz = this.car.position.z - pad.position.z;
+      if (dx * dx + dz * dz < pad.radius * pad.radius) {
+        pad.cooldown = 2.0;
+        this.car.applyBoost(1.6, 1.28);
+        this.effects.pickup(pad.position, '#38bdf8');
+        this.cameraRig.addShake(0.2);
+        this.audio.boost();
+        this.hud.showToast('가속 발판! ⚡', 'good', 1100);
+      }
+    }
+  }
+
+  // ── 슬립스트림 (앞차 뒤 추격 가속) ───────────────────────
+  _updateSlipstream(dt) {
+    if (this.car.stunTimer > 0) {
+      this._slipstreamT = 0;
+      return;
+    }
+    let drafting = false;
+    const fwd = this.car.forward;
+    for (const r of this.rivals.rivals) {
+      const dx = r.group.position.x - this.car.position.x;
+      const dz = r.group.position.z - this.car.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 4.2 && dist < 18) {
+        const dot = (dx * fwd.x + dz * fwd.z) / dist;
+        if (dot > 0.92) {
+          drafting = true;
+          break;
+        }
+      }
+    }
+    if (drafting) {
+      this._slipstreamT += dt;
+      if (this._slipstreamT > 1.8) {
+        this._slipstreamT = 0;
+        this.car.applyBoost(1.4, 1.18);
+        this.hud.showToast('슬립스트림 가속! 💨', 'good', 1200);
+      }
+    } else {
+      this._slipstreamT = Math.max(0, this._slipstreamT - dt * 1.5);
     }
   }
 

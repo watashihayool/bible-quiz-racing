@@ -80,8 +80,11 @@ export class ItemSystem {
       case 'change': {
         const swap = swapWithAhead?.();
         if (!swap || !swap.ok) {
-          // 실패하면 아이템을 소모하지 않는다
-          return { ok: false, message: swap?.message || '바로 앞 상대가 없어요' };
+          // 1등이라 앞 상대가 없을 때는 자동으로 1위 축복 부스트로 대체 발동
+          car.applyBoost(2.5, 1.32);
+          effects?.boostBurst?.(car);
+          result.message = '1위 체인지 보너스! 2.5초 축복 부스트';
+          break;
         }
         result.message = swap.message;
         break;

@@ -40,6 +40,8 @@ class Rival {
     this.lap = -1;
     this.wheelSpin = 0;
     this.lateral = setup.lane;
+    this.bumpLateral = 0;
+    this.bumpRoll = 0;
     this.finished = false;
     this.finishTime = null;
     this._spin = 0;
@@ -70,6 +72,9 @@ class Rival {
     this.progress = this.startProgress;
     this.lap = -1;
     this.speed = this.baseSpeed;
+    this.lateral = this.lane;
+    this.bumpLateral = 0;
+    this.bumpRoll = 0;
     this.finished = false;
     this.finishTime = null;
     this.stopTimer = 0;
@@ -80,6 +85,12 @@ class Rival {
     this.quizCorrect = 0;
     if (this.flame) this.flame.visible = false;
     this.place(0);
+  }
+
+  applyBump(dLateral, dSpeed = 0) {
+    this.bumpLateral = THREE.MathUtils.clamp(this.bumpLateral + dLateral, -6.5, 6.5);
+    this.speed = Math.max(8, this.speed + dSpeed);
+    this.bumpRoll = THREE.MathUtils.clamp(-dLateral * 0.08, -0.2, 0.2);
   }
 
   setProgress(progress, lap) {
@@ -152,7 +163,9 @@ class Rival {
       this.onFinish?.(this);
     }
 
-    this.lateral = this.lane + Math.sin(t * 0.45 + this.phase) * 1.6;
+    this.bumpLateral *= Math.pow(0.08, dt);
+    this.bumpRoll *= Math.pow(0.02, dt);
+    this.lateral = THREE.MathUtils.clamp(this.lane + Math.sin(t * 0.45 + this.phase) * 1.6 + this.bumpLateral, -10.5, 10.5);
     this.place(dt);
   }
 
@@ -162,10 +175,10 @@ class Rival {
     this.group.position.copy(pos);
     this.group.rotation.y = Math.atan2(s.t.x, s.t.z);
 
-    // 코너에서 살짝 기울기
+    // 코너에서 살짝 기울기 + 충돌 롤
     const ahead = this.track.sampleAt((this.progress + 0.01) % 1);
     const cross = s.t.x * ahead.t.z - s.t.z * ahead.t.x;
-    this.group.rotation.z = THREE.MathUtils.clamp(cross * 26, -0.12, 0.12);
+    this.group.rotation.z = THREE.MathUtils.clamp(cross * 26 + this.bumpRoll, -0.22, 0.22);
 
     this._spin += (this.speed / 0.42) * dt;
     for (const w of this.wheels) {

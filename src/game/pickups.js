@@ -1,12 +1,12 @@
 /**
- * game/pickups.js — 트랙 위 아이템 상자
- * 네온 큐브 + 회전 링 + 빛기둥. 획득하면 잠시 사라졌다가 다른 아이템으로 재등장.
+ * game/pickups.js — 트랙 위 동글동글 파스텔 아이템 상자
+ * 순위에 따라 아이템 확률을 동적으로 조절한다(1등일 때는 체인지 미출현).
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { CONFIG } from '../config/gameConfig.js';
-import { ITEM_TYPES, ITEM_KEYS } from './items.js';
-import { glowTexture } from './textures.js';
+import { ITEM_TYPES } from './items.js';
+import { glowTexture, toonGradient } from './textures.js';
 
 const SPOTS = [
   { u: 0.055, lat: -5.5 },
@@ -20,87 +20,93 @@ const SPOTS = [
   { u: 0.9, lat: 2.5 },
 ];
 
+const BOX_COLORS = ['#38bdf8', '#fbbf24', '#f472b6', '#4ade80'];
+
+function pickBalancedItem(rank = 1) {
+  let table;
+  if (rank <= 1) {
+    table = [
+      ['boost', 0.45],
+      ['answer', 0.45],
+      ['auto', 0.10],
+    ];
+  } else if (rank === 2) {
+    table = [
+      ['boost', 0.35],
+      ['answer', 0.30],
+      ['change', 0.20],
+      ['auto', 0.15],
+    ];
+  } else if (rank === 3) {
+    table = [
+      ['boost', 0.35],
+      ['change', 0.30],
+      ['answer', 0.20],
+      ['auto', 0.15],
+    ];
+  } else {
+    table = [
+      ['change', 0.38],
+      ['boost', 0.35],
+      ['auto', 0.17],
+      ['answer', 0.10],
+    ];
+  }
+  const r = Math.random();
+  let acc = 0;
+  for (const [key, w] of table) {
+    acc += w;
+    if (r <= acc) return key;
+  }
+  return table[0][0];
+}
+
 class Pickup {
   constructor(scene, track, spot, index) {
     this.track = track;
     this.spot = spot;
     this.index = index;
-    this.type = ITEM_KEYS[index % ITEM_KEYS.length];
     this.cooldown = 0;
     this.spin = Math.random() * Math.PI * 2;
 
-    const def = ITEM_TYPES[this.type];
+    const col = BOX_COLORS[index % BOX_COLORS.length];
+    const grad = toonGradient();
     this.group = new THREE.Group();
-    this.group.name = `pickup:${this.type}:${index}`;
+    this.group.name = `pickup:mystery:${index}`;
 
-    this.boxMat = new THREE.MeshStandardMaterial({
-      color: 0x101828,
-      emissive: new THREE.Color(def.color),
-      emissiveIntensity: 1.35,
-      metalness: 0.6,
-      roughness: 0.25,
-      transparent: true,
-      opacity: 0.92,
+    // 동글동글한 파스텔 선물 큐브
+    this.boxMat = new THREE.MeshToonMaterial({
+      color: col,
+      gradientMap: grad,
     });
-    this.box = new THREE.Mesh(new RoundedBoxGeometry(1.05, 1.05, 1.05, 4, 0.14), this.boxMat);
+    this.box = new THREE.Mesh(new RoundedBoxGeometry(1.15, 1.15, 1.15, 5, 0.28), this.boxMat);
     this.box.castShadow = true;
     this.group.add(this.box);
 
-    this.edges = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(1.1, 1.1, 1.1)),
-      new THREE.LineBasicMaterial({ color: def.color, toneMapped: false })
-    );
-    this.group.add(this.edges);
-
+    // 반짝이는 금빛 리본 링
     this.ring = new THREE.Mesh(
-      new THREE.TorusGeometry(1.15, 0.05, 8, 40),
-      new THREE.MeshBasicMaterial({ color: def.color, toneMapped: false })
+      new THREE.TorusGeometry(0.95, 0.08, 10, 28),
+      new THREE.MeshToonMaterial({ color: 0xfef08a, gradientMap: grad })
     );
     this.ring.rotation.x = Math.PI / 2;
     this.group.add(this.ring);
 
-    this.beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.25, 1.6, 9, 20, 1, true),
-      new THREE.MeshBasicMaterial({
-        map: glowTexture(),
-        color: def.color,
-        transparent: true,
-        opacity: 0.16,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        toneMapped: false,
-      })
-    );
-    this.beam.position.y = 4.2;
-    this.group.add(this.beam);
-
     this.halo = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: glowTexture(),
-        color: def.color,
+        color: 0xfef08a,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.35,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       })
     );
-    this.halo.scale.setScalar(6);
+    this.halo.scale.setScalar(3.4);
     this.group.add(this.halo);
 
-    this.basePos = track.pointAt(spot.u, spot.lat, 1.55);
+    this.basePos = track.pointAt(spot.u, spot.lat, 1.35);
     this.group.position.copy(this.basePos);
     scene.add(this.group);
-  }
-
-  setType(type) {
-    this.type = type;
-    const def = ITEM_TYPES[type];
-    this.boxMat.emissive.set(def.color);
-    this.edges.material.color.set(def.color);
-    this.ring.material.color.set(def.color);
-    this.beam.material.color.set(def.color);
-    this.halo.material.color.set(def.color);
   }
 
   update(dt, t) {
@@ -108,24 +114,22 @@ class Pickup {
       this.cooldown -= dt;
       if (this.cooldown <= 0) {
         this.group.visible = true;
-        this.setType(ITEM_KEYS[(Math.random() * ITEM_KEYS.length) | 0]);
       }
       return;
     }
-    this.spin += dt * 1.4;
+    this.spin += dt * 1.6;
     this.box.rotation.y = this.spin;
-    this.box.rotation.x = Math.sin(t * 0.9) * 0.18;
-    this.edges.rotation.copy(this.box.rotation);
-    this.ring.rotation.z = this.spin * 1.6;
-    const bob = Math.sin(t * 2 + this.index) * 0.22;
+    this.box.rotation.x = Math.sin(t * 1.1 + this.index) * 0.22;
+    this.ring.rotation.z = this.spin * 1.4;
+    const bob = Math.sin(t * 2.4 + this.index) * 0.2;
     this.group.position.copy(this.basePos).setY(this.basePos.y + bob);
-    this.halo.material.opacity = 0.4 + Math.sin(t * 3 + this.index) * 0.12;
+    this.halo.material.opacity = 0.28 + Math.sin(t * 3 + this.index) * 0.1;
   }
 
-  collect() {
+  collect(rank) {
     this.cooldown = CONFIG.pickupCooldown;
     this.group.visible = false;
-    return this.type;
+    return pickBalancedItem(rank);
   }
 }
 
@@ -137,24 +141,25 @@ export class PickupField {
   }
 
   reset() {
-    this.items.forEach((p, i) => {
+    this.items.forEach((p) => {
       p.cooldown = 0;
       p.group.visible = true;
-      p.setType(ITEM_KEYS[(i + 1) % ITEM_KEYS.length]);
     });
   }
 
-  update(dt, car, onCollect) {
+  update(dt, car, onCollect, rank = 1) {
     this.t += dt;
     for (const p of this.items) p.update(dt, this.t);
 
     if (!car || car.stunTimer > 0) return;
+    const r2 = CONFIG.pickupRadius * CONFIG.pickupRadius;
     for (const p of this.items) {
       if (p.cooldown > 0 || !p.group.visible) continue;
       const dx = car.position.x - p.basePos.x;
       const dz = car.position.z - p.basePos.z;
-      if (dx * dx + dz * dz < CONFIG.pickupRadius * CONFIG.pickupRadius) {
-        const type = p.collect();
+      const dy = Math.abs(car.group.position.y - p.basePos.y);
+      if (dx * dx + dz * dz < r2 && dy < 2.4) {
+        const type = p.collect(rank);
         this.effects?.pickup(p.basePos, ITEM_TYPES[type].color);
         onCollect?.(type);
       }

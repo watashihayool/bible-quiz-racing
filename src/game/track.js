@@ -60,10 +60,10 @@ export class Track {
     this._buildRoad();
     this._buildCurbsAndGlow();
     this._buildMarkings();
-    this._buildRails();
     this._buildStartGate();
     this._buildCheckpoints();
     this._buildArrows();
+    this._buildBoostPads();
   }
 
   // ── 샘플(위치·접선·좌측 벡터) ───────────────────────────────
@@ -511,6 +511,44 @@ export class Track {
       arrow.position.y += 0.045;
       arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), s.t);
       this.group.add(arrow);
+    }
+  }
+
+  // ── 도로 위 가속(부스트) 발판 ────────────────────────────────
+  _buildBoostPads() {
+    this.boostPads = [];
+    const padSpots = [
+      { u: 0.10, lat: 3.0 },
+      { u: 0.34, lat: -3.2 },
+      { u: 0.56, lat: 2.6 },
+      { u: 0.80, lat: -2.8 },
+    ];
+    const grad = toonGradient();
+    const baseMat = new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: grad });
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, toneMapped: false });
+
+    for (const sp of padSpots) {
+      const s = this.sampleAt(sp.u);
+      const pad = new THREE.Group();
+      const pos = s.p.clone().addScaledVector(s.l, sp.lat);
+      pad.position.set(pos.x, pos.y + 0.06, pos.z);
+      pad.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), s.t);
+
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.08, 6.2), baseMat);
+      pad.add(plate);
+
+      for (const zOff of [-1.4, 0.4, 2.2]) {
+        const chevL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.11, 0.42), glowMat);
+        chevL.position.set(-0.55, 0.03, zOff);
+        chevL.rotation.y = 0.55;
+        const chevR = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.11, 0.42), glowMat);
+        chevR.position.set(0.55, 0.03, zOff);
+        chevR.rotation.y = -0.55;
+        pad.add(chevL, chevR);
+      }
+
+      this.group.add(pad);
+      this.boostPads.push({ position: pos, radius: 2.6, cooldown: 0 });
     }
   }
 

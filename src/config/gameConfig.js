@@ -12,7 +12,7 @@ export const CONFIG = {
   // ── 트랙 ─────────────────────────────────────────────────
   roadWidth: 22,             // 도로 폭(m)
   curbWidth: 1.6,
-  railOffset: 12.6,          // 카트 스타일 담장/펜스까지 거리 (도로 + 연석 바로 바깥)
+  railOffset: 12.6,
   trackSamples: 920,
 
   // ── 차량 물리 ────────────────────────────────────────────
@@ -22,8 +22,8 @@ export const CONFIG = {
   brakeDeceleration: 26,
   steerRate: 1.55,           // 초당 최대 회전(rad)
   steerResponse: 7.5,        // 조향 입력 평활도
-  offroadDrag: 0.62,         // 트랙 이탈 시 속도 감쇠
-  wallBounce: 0.45,
+  offroadDrag: 1.0,          // 트랙 밖 감속 없음
+  wallBounce: 0,
 
   // ── 퀴즈 ─────────────────────────────────────────────────
   quizFirstDelay: 13,        // 출발 후 첫 퀴즈까지(초)
@@ -39,8 +39,8 @@ export const CONFIG = {
   boostMultiplier: 1.42,
   autoDriveDuration: 5,
   autoDriveMultiplier: 1.3,
-  pickupCooldown: 9,         // 같은 아이템 재등장까지(초)
-  pickupRadius: 4.2,
+  pickupCooldown: 8,         // 같은 아이템 재등장까지(초)
+  pickupRadius: 1.95,        // 실제 차체와 상자 크기에 맞춘 판정 반경
 
   // ── 연속 정답 보너스 ─────────────────────────────────────
   streakTiers: [
@@ -51,10 +51,10 @@ export const CONFIG = {
 
   // ── 렌더링 ───────────────────────────────────────────────
   shadowMapSize: 2048,
-  bloomStrength: 0.18,
-  bloomRadius: 0.38,
-  bloomThreshold: 0.93,
-  fogDensity: 0.00055,
+  bloomStrength: 0.14,
+  bloomRadius: 0.35,
+  bloomThreshold: 0.94,
+  fogDensity: 0.00022,
   maxPixelRatio: 1.75,
 };
 

@@ -24,14 +24,14 @@ export class SceneRig {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.18;
     this.renderer.shadowMap.enabled = !low;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     // ── 씬 (상쾌한 아침 하늘) ───────────────────────────────
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x9be0ff);
-    this.scene.fog = new THREE.FogExp2(0xd6f2ff, CONFIG.fogDensity);
+    this.scene.background = new THREE.Color(0x8cd8ff);
+    this.scene.fog = new THREE.FogExp2(0xdcf3ff, CONFIG.fogDensity);
 
     // ── 카메라 ────────────────────────────────────────────
     this.camera = new THREE.PerspectiveCamera(74, window.innerWidth / window.innerHeight, 0.1, 4200);
