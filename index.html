@@ -84,17 +84,7 @@
           <div class="item-slot" id="item-slot-0"><span class="item-name">빈 슬롯</span></div>
           <div class="item-slot" id="item-slot-1"><span class="item-name">빈 슬롯</span></div>
         </div>
-        <div class="item-hint"><kbd>F</kbd> 사용</div>
       </section>
-
-      <!-- 하단 안내 -->
-      <div class="key-hints">
-        <span><kbd>←</kbd><kbd>→</kbd> 조향</span>
-        <span><kbd>F</kbd> 아이템</span>
-        <span><kbd>C</kbd> 시점</span>
-        <span><kbd>1</kbd>~<kbd>4</kbd> 정답</span>
-        <span><kbd>M</kbd> 소리</span>
-      </div>
 
       <!-- 퀴즈 패널 -->
       <section class="quiz-panel" id="quiz-panel" hidden>
@@ -143,12 +133,48 @@
           <span>2단계 · 온라인 멀티플레이 준비</span>
           <span class="build-tag">MILESTONE 2</span>
         </div>
-        <ul class="start-list">
-          <li><kbd>←</kbd><kbd>→</kbd> 로 좌우 조향 · 자동 전진</li>
-          <li><kbd>F</kbd> 아이템 사용 · <kbd>C</kbd> 1인칭 / 3인칭 전환</li>
-          <li><kbd>1</kbd>~<kbd>4</kbd> 퀴즈 정답 (10초 제한)</li>
-          <li>트랙 이탈 방지 가이드 적용 · <kbd>R</kbd> 트랙 복귀</li>
-        </ul>
+        <div class="custom-box" id="custom-box">
+          <div class="custom-title">내 카트 &amp; 캐릭터 꾸미기</div>
+          <div class="custom-grid">
+            <label>자동차 모양
+              <select id="custom-shape">
+                <option value="classic">동글 클래식</option>
+                <option value="sport">스피드 스포츠</option>
+                <option value="jeep">튼튼 버기</option>
+              </select>
+            </label>
+            <label>캐릭터
+              <select id="custom-char">
+                <option value="helmet">헬멧 레이서</option>
+                <option value="bunny">토끼 귀</option>
+                <option value="crown">금빛 왕관</option>
+                <option value="angel">천사 링</option>
+              </select>
+            </label>
+            <label>악세사리
+              <select id="custom-acc">
+                <option value="none">없음</option>
+                <option value="wing">천사 날개</option>
+                <option value="flag">응원 깃발</option>
+                <option value="halo">골드 링</option>
+              </select>
+            </label>
+            <label>자동차 색
+              <div class="custom-color-wrap">
+                <input type="color" id="custom-color" value="#2bd2ff" />
+                <div class="custom-swatches" id="custom-swatches">
+                  <button type="button" data-col="#2bd2ff" style="background:#2bd2ff" aria-label="스카이"></button>
+                  <button type="button" data-col="#fb7185" style="background:#fb7185" aria-label="코랄"></button>
+                  <button type="button" data-col="#facc15" style="background:#facc15" aria-label="골드"></button>
+                  <button type="button" data-col="#4ade80" style="background:#4ade80" aria-label="민트"></button>
+                  <button type="button" data-col="#a78bfa" style="background:#a78bfa" aria-label="라벤더"></button>
+                  <button type="button" data-col="#f8fafc" style="background:#f8fafc" aria-label="화이트"></button>
+                </div>
+              </div>
+            </label>
+          </div>
+        </div>
+
         <button class="btn-start" id="btn-start">
           <span>싱글 연습 주행 (AI 3명)</span>
           <i aria-hidden="true">▶</i>
@@ -168,7 +194,6 @@
             </div>
             <div class="mp-inputs">
               <input type="text" id="mp-nickname" readonly title="학교 계정 이름으로만 플레이 가능합니다" />
-              <label class="mp-color-label">카트 색 <input type="color" id="mp-color" value="#38bdf8" /></label>
             </div>
             <div class="mp-actions">
               <button class="btn-mp-host" id="btn-create-room" hidden>방 만들기 (운영자)</button>

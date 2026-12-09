@@ -19,7 +19,11 @@ export class LobbyController {
       btnLogout: document.getElementById('btn-google-logout'),
       userName: document.getElementById('mp-user-name'),
       nickname: document.getElementById('mp-nickname'),
-      color: document.getElementById('mp-color'),
+      customShape: document.getElementById('custom-shape'),
+      customChar: document.getElementById('custom-char'),
+      customAcc: document.getElementById('custom-acc'),
+      customColor: document.getElementById('custom-color'),
+      customSwatches: document.getElementById('custom-swatches'),
       btnCreate: document.getElementById('btn-create-room'),
       btnJoin: document.getElementById('btn-join-room'),
       roomCodeInput: document.getElementById('mp-room-code'),
@@ -82,7 +86,38 @@ export class LobbyController {
     }
   }
 
+  _getCustomization() {
+    return {
+      bodyShape: this.el.customShape?.value || 'classic',
+      character: this.el.customChar?.value || 'helmet',
+      accessory: this.el.customAcc?.value || 'none',
+      color: this.el.customColor?.value || '#2bd2ff',
+    };
+  }
+
+  _applyCustomization() {
+    const c = this._getCustomization();
+    const hex = parseInt(c.color.replace('#', ''), 16) || 0x2bd2ff;
+    this.game.setCustomization({
+      bodyColor: hex,
+      bodyShape: c.bodyShape,
+      character: c.character,
+      accessory: c.accessory,
+    });
+  }
+
   _bind() {
+    this.el.customShape?.addEventListener('change', () => this._applyCustomization());
+    this.el.customChar?.addEventListener('change', () => this._applyCustomization());
+    this.el.customAcc?.addEventListener('change', () => this._applyCustomization());
+    this.el.customColor?.addEventListener('input', () => this._applyCustomization());
+    this.el.customSwatches?.querySelectorAll('[data-col]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.el.customColor) this.el.customColor.value = btn.dataset.col;
+        this._applyCustomization();
+      });
+    });
+
     this.el.btnLogin?.addEventListener('click', async () => {
       this._showError('');
       try {
@@ -114,9 +149,13 @@ export class LobbyController {
     this.el.btnJoin?.addEventListener('click', async () => {
       this._showError('');
       try {
+        const c = this._getCustomization();
         const res = await room.joinRoom({
           roomCode: this.el.roomCodeInput.value,
-          color: this.el.color.value,
+          color: c.color,
+          bodyShape: c.bodyShape,
+          character: c.character,
+          accessory: c.accessory,
         });
         this._openLobby(res.roomCode, res.isHost);
       } catch (e) {

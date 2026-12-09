@@ -119,7 +119,7 @@ export class RoomClient {
   }
 
   /** 플레이어로 방 참가 (4×5 = 20 슬롯 자동 배정) */
-  async joinRoom({ roomCode, nickname, color = '#38bdf8' }) {
+  async joinRoom({ roomCode, color = '#38bdf8', bodyShape = 'classic', character = 'helmet', accessory = 'none' }) {
     if (!this.user) throw new Error('먼저 Google 로그인이 필요합니다.');
     const code = String(roomCode || '').trim().toUpperCase();
     if (!code) throw new Error('방 코드를 입력해 주세요.');
@@ -157,7 +157,9 @@ export class RoomClient {
         nickname: safeNick,
         slot,
         ready: false,
-        carId: 'kart-classic',
+        carId: bodyShape,
+        character,
+        accessory,
         color,
         lap: 0,
         progress: 0.986,

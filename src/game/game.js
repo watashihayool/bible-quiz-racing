@@ -656,6 +656,11 @@ export class Game {
     });
   }
 
+  // ── 커스터마이징 ──────────────────────────────────────────────
+  setCustomization(opts) {
+    this.car?.setCustomization(opts);
+  }
+
   // ── 2단계: 온라인 멀티플레이 연동 ──────────────────────────────
   startMultiplayer({ isHost, myUid, players }) {
     this.isMultiplayer = true;
@@ -698,6 +703,9 @@ export class Game {
           accentColor: 0xffffff,
           isPlayer: false,
           name: p.nickname || '레이서',
+          bodyShape: p.carId || 'classic',
+          character: p.character || 'helmet',
+          accessory: p.accessory || 'none',
         });
         rc.targetProgress = Number(p.progress || 0.986);
         rc.targetLap = Number(p.lap || 0);

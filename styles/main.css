@@ -642,6 +642,70 @@ body.is-touch .touch-controls {
   border-radius: 999px;
   padding: 3px 8px;
 }
+
+.custom-box {
+  margin: 12px 0 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.custom-title {
+  font-family: var(--font-display);
+  font-size: 14px;
+  color: #7dd3fc;
+  margin-bottom: 8px;
+}
+.custom-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 10px;
+}
+.custom-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--ink-dim);
+}
+.custom-grid select {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(120, 180, 255, 0.25);
+  background: rgba(15, 23, 42, 0.85);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.custom-color-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.custom-color-wrap input[type="color"] {
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+.custom-swatches {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.custom-swatches button {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+  padding: 0;
+}
 .start-list {
   list-style: none;
   margin: 16px 0 20px;
