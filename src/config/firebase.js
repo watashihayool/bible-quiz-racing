@@ -41,6 +41,10 @@ export function getFirebase() {
     auth = getAuth(app);
     db = getDatabase(app);
     provider = new GoogleAuthProvider();
+    provider.setCustomParameters({
+      hd: 'ya.or.kr',
+      prompt: 'select_account',
+    });
   }
   return { app, auth, db, provider };
 }

@@ -7,6 +7,10 @@
   <meta name="description" content="성경 퀴즈 레이싱 — 고품질 3D 멀티플레이 성경 퀴즈 레이싱 게임" />
   <title>성경 퀴즈 레이싱 · Bible Quiz Racing</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23070b18'/%3E%3Ctext y='.9em' x='50' font-size='62' text-anchor='middle'%3E%F0%9F%8F%8E%EF%B8%8F%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Jua&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/gh/innks/NanumSquareRound/nanumsquareround.min.css" rel="stylesheet" />
   <link rel="stylesheet" href="./styles/main.css" />
 
   <!-- Three.js는 import map으로 CDN에서 불러옵니다. (빌드 도구 불필요 · GitHub Pages 그대로 배포 가능) -->
@@ -151,10 +155,10 @@
         </button>
 
         <div class="mp-box" id="mp-box">
-          <div class="mp-divider"><span>온라인 멀티플레이 (최대 20인)</span></div>
+          <div class="mp-divider"><span>온라인 멀티플레이 (@ya.or.kr 학교 계정 전용)</span></div>
           <div id="mp-auth-out">
             <button class="btn-google" id="btn-google-login">
-              <span>Google 로그인하고 대기실 열기</span>
+              <span>@ya.or.kr Google 로그인하고 대기실 열기</span>
             </button>
           </div>
           <div id="mp-auth-in" hidden>
@@ -163,11 +167,11 @@
               <button class="btn-mini" id="btn-google-logout">로그아웃</button>
             </div>
             <div class="mp-inputs">
-              <input type="text" id="mp-nickname" maxlength="12" placeholder="닉네임 (최대 12자)" />
+              <input type="text" id="mp-nickname" readonly title="학교 계정 이름으로만 플레이 가능합니다" />
               <label class="mp-color-label">카트 색 <input type="color" id="mp-color" value="#38bdf8" /></label>
             </div>
             <div class="mp-actions">
-              <button class="btn-mp-host" id="btn-create-room">방 만들기 (운영자)</button>
+              <button class="btn-mp-host" id="btn-create-room" hidden>방 만들기 (운영자)</button>
               <div class="mp-join-row">
                 <input type="text" id="mp-room-code" maxlength="6" placeholder="방 코드 6자리" />
                 <button class="btn-mp-join" id="btn-join-room">참가</button>

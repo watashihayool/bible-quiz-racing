@@ -54,20 +54,29 @@ export class LobbyController {
 
   _initAuth() {
     try {
-      room.onAuth((user) => {
-        if (user) {
-          this.el.authOut.hidden = true;
-          this.el.authIn.hidden = false;
-          this.el.userName.textContent = `👤 ${user.displayName}`;
-          if (!this.el.nickname.value) {
-            this.el.nickname.value = user.displayName.slice(0, 12);
+      room.onAuth(
+        (user) => {
+          if (user) {
+            this.el.authOut.hidden = true;
+            this.el.authIn.hidden = false;
+            const isAdmin = room.isAdmin();
+            this.el.userName.textContent = `👤 ${user.displayName} (${user.email})${isAdmin ? ' · 운영자' : ''}`;
+            if (this.el.nickname) {
+              this.el.nickname.value = user.displayName;
+            }
+            if (this.el.btnCreate) {
+              this.el.btnCreate.hidden = !isAdmin;
+            }
+          } else {
+            this.el.authOut.hidden = false;
+            this.el.authIn.hidden = true;
+            this.el.lobbyScreen.hidden = true;
           }
-        } else {
-          this.el.authOut.hidden = false;
-          this.el.authIn.hidden = true;
-          this.el.lobbyScreen.hidden = true;
+        },
+        (deniedMsg) => {
+          this._showError(deniedMsg);
         }
-      });
+      );
     } catch (e) {
       this._showError(`Firebase 초기화 안내: ${e.message}`);
     }
@@ -107,7 +116,6 @@ export class LobbyController {
       try {
         const res = await room.joinRoom({
           roomCode: this.el.roomCodeInput.value,
-          nickname: this.el.nickname.value,
           color: this.el.color.value,
         });
         this._openLobby(res.roomCode, res.isHost);

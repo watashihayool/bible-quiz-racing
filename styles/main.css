@@ -16,8 +16,8 @@
   --glass: rgba(10, 16, 32, 0.62);
   --glass-2: rgba(14, 22, 42, 0.78);
   --line: rgba(120, 180, 255, 0.16);
-  --font: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI",
-    system-ui, -apple-system, sans-serif;
+  --font: "NanumSquareRound", "Fredoka", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-display: "Jua", "Fredoka", "NanumSquareRound", sans-serif;
   --shadow-neon: 0 0 24px rgba(62, 242, 255, 0.22), 0 12px 40px rgba(0, 0, 0, 0.55);
 }
 
@@ -111,8 +111,9 @@ html, body {
 .lap-line { display: flex; align-items: baseline; gap: 10px; }
 
 .lap-value {
-  font-size: 30px;
-  font-weight: 800;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 700;
   line-height: 1;
   letter-spacing: 0.02em;
 }
@@ -213,7 +214,7 @@ html, body {
   min-width: 178px;
 }
 .rank-line { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
-.rank-value { font-size: 30px; font-weight: 800; line-height: 1; }
+.rank-value { font-family: var(--font-display); font-size: 32px; font-weight: 700; line-height: 1; }
 .rank-value b { color: var(--lime); text-shadow: 0 0 18px rgba(182, 255, 92, 0.45); }
 .rank-value i { font-style: normal; font-size: 16px; color: var(--ink-dim); margin: 0 2px; }
 .rank-value span { font-size: 15px; color: var(--ink-dim); }
@@ -583,10 +584,11 @@ body.is-touch .touch-controls {
 }
 .game-title {
   margin: 0;
-  font-size: clamp(42px, 8.6vw, 86px);
-  line-height: 0.98;
-  font-weight: 900;
-  letter-spacing: -0.045em;
+  font-family: var(--font-display);
+  font-size: clamp(46px, 8.8vw, 90px);
+  line-height: 1.02;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   color: #f2f7ff;
   text-shadow: 0 0 60px rgba(62, 242, 255, 0.28), 0 0 120px rgba(255, 62, 165, 0.16);
 }
@@ -654,6 +656,8 @@ body.is-touch .touch-controls {
 .start-list kbd { margin-right: 1px; }
 
 .btn-start {
+  font-family: var(--font-display);
+  font-size: 17px;
   width: 100%;
   display: flex;
   align-items: center;
@@ -705,6 +709,7 @@ body.is-touch .touch-controls {
 /* 카운트다운 */
 .countdown-screen { background: rgba(3, 6, 14, 0.25); pointer-events: none; }
 .countdown-num {
+  font-family: var(--font-display);
   font-size: clamp(110px, 22vw, 220px);
   font-weight: 900;
   line-height: 1;

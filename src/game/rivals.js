@@ -165,7 +165,12 @@ class Rival {
 
     this.bumpLateral *= Math.pow(0.08, dt);
     this.bumpRoll *= Math.pow(0.02, dt);
-    this.lateral = THREE.MathUtils.clamp(this.lane + Math.sin(t * 0.45 + this.phase) * 1.6 + this.bumpLateral, -10.5, 10.5);
+    let desiredLat = this.lane + Math.sin(t * 0.45 + this.phase) * 1.6 + this.bumpLateral;
+    if (this.track.isSplitAt?.(this.progress)) {
+      const splitSide = (this.index % 2 === 0) ? -5.8 : 5.8;
+      desiredLat = splitSide + Math.sin(t * 0.45 + this.phase) * 0.9 + this.bumpLateral;
+    }
+    this.lateral += (THREE.MathUtils.clamp(desiredLat, -11.0, 11.0) - this.lateral) * Math.min(1, 6 * dt);
     this.place(dt);
   }
 

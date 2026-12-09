@@ -346,6 +346,7 @@ export class Game {
       this._updateBoostPads(dt);
       this._updateSlipstream(dt);
     }
+    this._smoothRemoteCars(dt);
     this.world.update?.(dt);
 
     // 랩 변화 알림
@@ -698,16 +699,55 @@ export class Game {
           isPlayer: false,
           name: p.nickname || '레이서',
         });
+        rc.targetProgress = Number(p.progress || 0.986);
+        rc.targetLap = Number(p.lap || 0);
+        rc.targetLateral = Number(p.lateral || 0);
+        rc.targetYaw = typeof p.yaw === 'number' ? p.yaw : rc.yaw;
+        rc.targetSpeed = Number(p.speed || 0);
+        rc.lateral = rc.targetLateral;
+        rc.setProgress(rc.targetProgress, rc.targetLap);
         this.remoteCars.set(uid, rc);
+      } else {
+        rc.targetProgress = Number(p.progress || 0.986);
+        rc.targetLap = Number(p.lap || 0);
+        rc.targetLateral = Number(p.lateral || 0);
+        rc.targetSpeed = Number(p.speed || 0);
+        if (typeof p.yaw === 'number') rc.targetYaw = p.yaw;
       }
-      rc.lateral = Number(p.lateral || 0);
-      rc.setProgress(Number(p.progress || 0.986), Number(p.lap || 0));
-      if (typeof p.yaw === 'number') rc.yaw = p.yaw;
     }
     for (const [uid, rc] of this.remoteCars.entries()) {
       if (!activeUids.has(uid)) {
         this.scene.remove(rc.group);
         this.remoteCars.delete(uid);
+      }
+    }
+  }
+
+  _smoothRemoteCars(dt) {
+    if (!this.isMultiplayer || this.remoteCars.size === 0) return;
+    const k = Math.min(1, 14 * dt);
+    for (const rc of this.remoteCars.values()) {
+      const targetDist = (rc.targetLap ?? rc.lap) + (rc.targetProgress ?? rc.progress);
+      const curDist = rc.lap + rc.progress;
+      const diff = targetDist - curDist;
+      if (Math.abs(diff) > 0.15) {
+        rc.setProgress(rc.targetProgress, rc.targetLap);
+      } else {
+        const nextDist = curDist + diff * k;
+        const lap = Math.floor(nextDist);
+        const prog = nextDist - lap;
+        rc.lateral += ((rc.targetLateral ?? rc.lateral) - rc.lateral) * k;
+        rc.speed += ((rc.targetSpeed ?? rc.speed) - rc.speed) * k;
+        rc.setProgress(prog, lap);
+        if (typeof rc.targetYaw === 'number') {
+          let dy = rc.targetYaw - rc.yaw;
+          while (dy > Math.PI) dy -= Math.PI * 2;
+          while (dy < -Math.PI) dy += Math.PI * 2;
+          rc.yaw += dy * k;
+          rc.group.rotation.y = rc.yaw;
+        }
+        rc.wheelSpin += (rc.speed / 0.42) * dt;
+        for (const w of rc.wheels) w.spin.rotation.x = rc.wheelSpin;
       }
     }
   }

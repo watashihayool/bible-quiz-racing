@@ -19,6 +19,13 @@ import {
 } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js';
 import { getFirebase, firebaseEnabled } from '../config/firebase.js';
 
+const ALLOWED_DOMAIN = '@ya.or.kr';
+const ADMIN_EMAIL = '2026h320@ya.or.kr';
+
+function isAllowedEmail(email) {
+  return String(email || '').trim().toLowerCase().endsWith(ALLOWED_DOMAIN);
+}
+
 function randomRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let out = '';
@@ -39,13 +46,25 @@ export class RoomClient {
     return firebaseEnabled;
   }
 
-  onAuth(cb) {
+  isAdmin() {
+    return String(this.user?.email || '').trim().toLowerCase() === ADMIN_EMAIL;
+  }
+
+  onAuth(cb, onDenied = null) {
     const { auth } = getFirebase();
-    return onAuthStateChanged(auth, (u) => {
+    return onAuthStateChanged(auth, async (u) => {
+      if (u && !isAllowedEmail(u.email)) {
+        await signOut(auth);
+        this.user = null;
+        cb(null);
+        onDenied?.('@ya.or.kr 학교 Google 계정으로만 로그인할 수 있습니다.');
+        return;
+      }
       this.user = u
         ? {
             uid: u.uid,
-            displayName: u.displayName || '레이서',
+            email: u.email || '',
+            displayName: u.displayName || u.email?.split('@')[0] || '레이서',
             photoURL: u.photoURL || '',
           }
         : null;
@@ -57,9 +76,15 @@ export class RoomClient {
     const { auth, provider } = getFirebase();
     const res = await signInWithPopup(auth, provider);
     const u = res.user;
+    if (!isAllowedEmail(u.email)) {
+      await signOut(auth);
+      this.user = null;
+      throw new Error('@ya.or.kr 학교 Google 계정으로만 로그인할 수 있습니다.');
+    }
     this.user = {
       uid: u.uid,
-      displayName: u.displayName || '레이서',
+      email: u.email || '',
+      displayName: u.displayName || u.email?.split('@')[0] || '레이서',
       photoURL: u.photoURL || '',
     };
     return this.user;
@@ -72,9 +97,10 @@ export class RoomClient {
     this.user = null;
   }
 
-  /** 운영자(Host)로 새 방 생성 — 운영자는 경기에 참가하지 않음 */
+  /** 운영자(2026h320@ya.or.kr 전용)로 새 방 생성 — 운영자는 경기에 참가하지 않음 */
   async createRoom({ laps = 3, mapId = 'morning-grace' } = {}) {
     if (!this.user) throw new Error('먼저 Google 로그인이 필요합니다.');
+    if (!this.isAdmin()) throw new Error('방 만들기(운영자 역할)는 2026h320@ya.or.kr 계정만 가능합니다.');
     const { db } = getFirebase();
     const code = randomRoomCode();
     const metaRef = ref(db, `rooms/${code}/meta`);
@@ -105,7 +131,7 @@ export class RoomClient {
     }
     const meta = metaSnap.val();
     this.roomCode = code;
-    this.isHost = meta.hostUid === this.user.uid;
+    this.isHost = meta.hostUid === this.user.uid && this.isAdmin();
 
     if (!this.isHost) {
       const playersSnap = await get(ref(db, `rooms/${code}/players`));
@@ -124,7 +150,8 @@ export class RoomClient {
       }
       if (slot < 0) throw new Error('방 정원(20명)이 가득 찼습니다.');
 
-      const safeNick = (nickname || this.user.displayName || '레이서').trim().slice(0, 12) || '레이서';
+      // 계정 이름으로만 플레이 가능
+      const safeNick = String(this.user.displayName || '레이서').trim().slice(0, 16) || '레이서';
       const playerRef = ref(db, `rooms/${code}/players/${this.user.uid}`);
       await set(playerRef, {
         nickname: safeNick,

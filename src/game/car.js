@@ -32,23 +32,32 @@ function makeWheel(isFront) {
   const spin = new THREE.Group();
   steer.add(spin);
 
-  // 통통하고 동글동글한 카트 타이어
-  const tire = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.135, 14, 26), tireMat);
-  tire.rotation.y = Math.PI / 2;
-  tire.scale.set(1.5, 1, 1);
+  // 통통하고 동글동글한 카트 타이어 (지오메트리를 먼저 회전해 X/Y/Z 스케일이 굴림 원형을 찌그러뜨리지 않게 함)
+  const tireGeo = new THREE.TorusGeometry(0.28, 0.13, 14, 28);
+  tireGeo.rotateY(Math.PI / 2);
+  tireGeo.scale(1.38, 1, 1);
+  const tire = new THREE.Mesh(tireGeo, tireMat);
   tire.castShadow = true;
   spin.add(tire);
 
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.34, 20), rimMat);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.34, 20), rimMat);
   hub.rotation.z = Math.PI / 2;
   spin.add(hub);
 
-  // 귀여운 둥근 휠캡
+  // 귀여운 둥근 휠캡 + 5스포크 디테일
   for (const side of [-1, 1]) {
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), goldMat);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), goldMat);
     cap.scale.set(0.45, 1, 1);
     cap.position.x = side * 0.17;
     spin.add(cap);
+
+    for (let k = 0; k < 5; k++) {
+      const ang = (k / 5) * Math.PI * 2;
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.19, 0.04), goldMat);
+      spoke.position.set(side * 0.175, Math.sin(ang) * 0.1, Math.cos(ang) * 0.1);
+      spoke.rotation.x = ang;
+      spin.add(spoke);
+    }
   }
 
   steer.position.y = WHEEL_R;
@@ -77,12 +86,16 @@ export function createCarModel({
   chassis.castShadow = true;
   visuals.add(chassis);
 
-  // 둥근 보닛 노즈 (앞쪽)
+  // 둥근 보닛 노즈 (앞쪽) + 레이싱 스트라이프
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.84, 20, 14), paint);
   nose.scale.set(1.0, 0.44, 1.05);
   nose.position.set(0, 0.5, 1.32);
   nose.castShadow = true;
   visuals.add(nose);
+
+  const racingStripe = new THREE.Mesh(new RoundedBoxGeometry(0.36, 0.06, 1.45, 3, 0.03), whiteMat);
+  racingStripe.position.set(0, 0.78, 0.96);
+  visuals.add(racingStripe);
 
   // 둥글둥글 앞뒤 화이트 범퍼 튜브
   const frontBumper = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.13, 12, 24, Math.PI), whiteMat);
@@ -188,6 +201,12 @@ export function createCarModel({
   );
   visor.position.set(0, 1.47, -0.12);
   driverGroup.add(visor);
+
+  // 고글 반짝임 하이라이트
+  const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const glint = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), glintMat);
+  glint.position.set(0.14, 1.51, 0.27);
+  driverGroup.add(glint);
 
   visuals.add(driverGroup);
 
@@ -458,9 +477,9 @@ export class Car {
     if (dp < -0.5) this.lap += 1;
     else if (dp > 0.5) this.lap -= 1;
 
-    // ── 트랙 이탈 방지 (카트라이더/마리오카트식 부드러운 슬라이딩 가드) ──
-    // 답답한 벽 반사나 감속 대신, 경계 밖으로 나가려 할 때 접선 방향으로 자연스럽게 미끄러져 유도한다.
-    const guideLimit = CONFIG.roadWidth / 2 + 1.8; // 11.8m
+    // ── 트랙 이탈 방지 (양옆 펜스 바로 안쪽에서 부드러운 슬라이딩 가이드) ──
+    const inSplit = this.track.isSplitAt?.(this.progress);
+    const guideLimit = inSplit ? CONFIG.railOffset + 3.0 : CONFIG.railOffset - 1.25;
     if (Math.abs(this.lateral) > guideLimit) {
       const sign = Math.sign(this.lateral);
       const center = this.track.sampleAt(this.progress);
@@ -474,6 +493,14 @@ export class Car {
       while (diff < -Math.PI) diff += Math.PI * 2;
       this.yaw += diff * Math.min(1, 12 * dt);
       this._wallRoll += (-sign * 0.04 - this._wallRoll) * Math.min(1, 8 * dt);
+    }
+
+    // 갈림길 중앙 분리대 충돌 방지 (가운데 화단으로 들어가지 않게 좌/우 갈래로 자연스럽게 유도)
+    if (inSplit && Math.abs(this.lateral) < 2.35) {
+      const sign = this.lateral >= 0 ? 1 : -1;
+      const center = this.track.sampleAt(this.progress);
+      this.position.copy(center.p).addScaledVector(center.l, sign * 2.35);
+      this.lateral = sign * 2.35;
     }
 
     this.offroad = false;
