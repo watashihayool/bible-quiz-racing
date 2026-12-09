@@ -686,29 +686,34 @@ body.is-touch .touch-controls {
 .custom-color-wrap {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 .custom-color-wrap input[type="color"] {
-  width: 30px;
-  height: 28px;
+  width: 34px;
+  height: 46px;
   padding: 0;
-  border: none;
-  border-radius: 8px;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  border-radius: 10px;
   background: transparent;
   cursor: pointer;
+  flex-shrink: 0;
 }
 .custom-swatches {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(5, 22px);
+  gap: 5px;
 }
 .custom-swatches button {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.7);
+  width: 22px;
+  height: 20px;
+  border-radius: 6px;
+  border: 2px solid rgba(255, 255, 255, 0.72);
   cursor: pointer;
   padding: 0;
+  transition: transform 0.12s ease;
+}
+.custom-swatches button:hover {
+  transform: scale(1.12);
 }
 
 .lobby-custom-bar {
@@ -843,25 +848,99 @@ body.is-touch .touch-controls {
 .modal h2 { margin: 0 0 6px; font-size: 24px; letter-spacing: 0.02em; }
 .modal p { margin: 0 0 18px; font-size: 12px; color: var(--ink-dim); }
 
-/* 결과 */
-.result-screen { background: rgba(3, 6, 14, 0.72); backdrop-filter: blur(8px); }
+/* 결과 (상단 3D 단상 시상대가 보이도록 하단에 배치) */
+.result-screen {
+  background: linear-gradient(180deg, transparent 0%, transparent 45%, rgba(7, 13, 28, 0.72) 100%);
+  backdrop-filter: none;
+  align-items: flex-end;
+  padding-bottom: 18px;
+}
 .result-card {
   width: min(560px, 92vw);
-  padding: 28px 28px 24px;
+  padding: 16px 22px 16px;
   border-radius: 22px;
-  background: linear-gradient(160deg, rgba(20, 30, 54, 0.94), rgba(7, 11, 22, 0.96));
-  border: 1px solid rgba(62, 242, 255, 0.24);
-  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.7), 0 0 60px rgba(62, 242, 255, 0.08);
+  background: linear-gradient(160deg, rgba(20, 30, 54, 0.92), rgba(7, 11, 22, 0.94));
+  border: 1.5px solid rgba(62, 242, 255, 0.32);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+  max-height: 44vh;
+  overflow-y: auto;
 }
 .result-card h2 {
-  margin: 6px 0 4px;
-  font-size: clamp(30px, 5vw, 40px);
-  letter-spacing: -0.03em;
+  margin: 2px 0 4px;
+  font-size: clamp(24px, 4vw, 32px);
+  letter-spacing: -0.02em;
   background: linear-gradient(92deg, var(--cyan), #cdbbff, var(--magenta));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
+
+/* 완주 대기 / 관전 바 */
+.spectate-bar {
+  position: fixed;
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 18px;
+  background: rgba(15, 23, 42, 0.86);
+  border: 1.5px solid rgba(125, 211, 252, 0.45);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+.spectate-bar[hidden] { display: none; }
+.spectate-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: #e2e8f0;
+}
+.spectate-info strong { color: #fde047; }
+.spectate-btns {
+  display: flex;
+  gap: 8px;
+}
+.spectate-btns button {
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(125, 211, 252, 0.4);
+  background: rgba(30, 41, 59, 0.9);
+  color: #f8fafc;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.spectate-btns button:hover { background: rgba(56, 189, 248, 0.28); }
+
+/* 1등 슬로우모션 리플레이 배너 */
+.replay-banner {
+  position: fixed;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 22px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.9), rgba(30, 41, 59, 0.9));
+  border: 2px solid #facc15;
+  box-shadow: 0 0 28px rgba(250, 204, 21, 0.4);
+  font-size: 15px;
+  font-weight: 800;
+  color: #fef08a;
+  pointer-events: none;
+}
+.replay-banner[hidden] { display: none; }
+.replay-banner strong { color: #ffffff; }
 .result-sub { margin: 0 0 18px; font-size: 12px; color: var(--ink-dim); }
 .result-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .result-table th {

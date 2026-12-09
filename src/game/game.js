@@ -18,6 +18,7 @@ import { QuizManager } from './quiz.js';
 import { ItemSystem, ITEM_TYPES } from './items.js';
 import { GameAudio } from './audio.js';
 import { LobbyController } from './lobby.js';
+import { PodiumStage } from './podium.js';
 import { room } from '../net/index.js';
 
 function fmt(sec) {
@@ -50,6 +51,7 @@ export class Game {
     this.track = new Track(this.scene);
     this.world = new World(this.scene, this.track);
     this.effects = new Effects(this.scene);
+    this.podium = new PodiumStage(this.scene);
 
     this.car = new Car({
       scene: this.scene,
@@ -120,6 +122,19 @@ export class Game {
     this.isHostSpectator = false;
     this.remoteCars = new Map();
     this._netSyncT = 0;
+
+    // 완주 대기/관전 · 1등 슬로우모션 리플레이 상태
+    this._replayBuffer = [];
+    this._replaySnapT = 0;
+    this._winnerId = null;
+    this._winnerName = '';
+    this._winnerCrossedAt = null;
+    this._winnerReplay = null;
+    this._replayPlayT = 0;
+    this._spectateIndex = -1; // -1 = 내 차
+    this._spectateList = [];
+    this._waitTimeoutT = 0;
+    this._bindSpectateUI();
     this._bindResize();
     this._bindVisibility();
 
@@ -146,7 +161,7 @@ export class Game {
 
   // ── 상태 전환 ────────────────────────────────────────────
   begin(skipLoading = false) {
-    if (this.state !== 'menu' && this.state !== 'finished') return;
+    if (this.state !== 'menu' && this.state !== 'finished' && this.state !== 'podium') return;
     this.audio.init();
     this.audio.resume();
     this.hud.showStart(false);
@@ -163,9 +178,22 @@ export class Game {
     this.raceTime = 0;
     this.quiz.reset();
     this.car.reset();
+    this.car.finishedAt = null;
     this.rivals.reset();
     this.pickups.reset();
     this.items.reset();
+    this.podium.hide();
+    this._replayBuffer = [];
+    this._replaySnapT = 0;
+    this._winnerId = null;
+    this._winnerName = '';
+    this._winnerCrossedAt = null;
+    this._winnerReplay = null;
+    this._replayPlayT = 0;
+    this._spectateIndex = -1;
+    this._waitTimeoutT = 0;
+    this._showSpectateBar(false);
+    this._showReplayBanner(false);
     this._slipstreamT = 0;
     this._bumpCooldown = 0;
     this.hud.hideQuiz();
@@ -332,16 +360,37 @@ export class Game {
       return;
     }
 
+    if (this.state === 'podium') {
+      this.podium.update(dt, this.camera);
+      this.sceneRig.followShadow(this.podium.origin);
+      this.sceneRig.render(dt);
+      return;
+    }
+
+    if (this.state === 'slowmo_replay') {
+      this._updateSlowmoReplay(dt);
+      this.sceneRig.render(dt);
+      return;
+    }
+
     this._updateRace(dt);
     this.sceneRig.render(dt);
   }
 
   _updateRace(dt) {
     const racing = this.state === 'racing';
-    if (racing) this.raceTime += dt;
+    const waiting = this.state === 'waiting_finish';
+    if (racing || waiting) this.raceTime += dt;
 
-    const input = { steer: this.input.steer };
-    this.car.update(dt, input, racing);
+    if (racing) {
+      const input = { steer: this.input.steer };
+      this.car.update(dt, input, true);
+    } else if (waiting) {
+      // 완주 후 내 차는 부드럽게 감속 정차
+      this.car.speed *= Math.exp(-3.2 * dt);
+      if (this.car.speed < 0.3) this.car.speed = 0;
+      this.car.update(dt, { steer: 0 }, false);
+    }
     this.rivals.update(dt, this.car.raceDistance);
 
     if (racing) {
@@ -351,6 +400,10 @@ export class Game {
     }
     this._smoothRemoteCars(dt);
     this.world.update?.(dt);
+
+    // 1등 결승선 통과 감지 + 슬로우모션 리플레이 버퍼 기록
+    this._recordReplayFrame(dt);
+    this._checkWinnerCrossed();
 
     // 랩 변화 알림
     if (this.car.lap !== this._lastLap) {
@@ -390,10 +443,22 @@ export class Game {
     }
     this.effects.update(dt);
 
-    // 카메라
+    // 카메라 (관전 중이면 선택된 선수 카메라, 아니면 내 차)
     const speedRatio = this.car.speed / CONFIG.cruiseSpeed;
-    this.cameraRig.update(dt, speedRatio);
-    this.sceneRig.followShadow(this.car.group.position);
+    if (waiting && this._spectateIndex >= 0) {
+      this._updateSpectateCamera(dt);
+    } else {
+      this.cameraRig.update(dt, speedRatio);
+      this.sceneRig.followShadow(this.car.group.position);
+    }
+
+    if (waiting) {
+      this._waitTimeoutT += dt;
+      this._updateSpectateStatus();
+      if (this._checkAllFinished() || this._waitTimeoutT > 24) {
+        this._startSlowmoReplay();
+      }
+    }
 
     // HUD
     this._updateHudStatic();
@@ -622,29 +687,334 @@ export class Game {
   }
 
   finish() {
-    if (this.state === 'finished') return;
-    this.state = 'finished';
+    if (this.state === 'waiting_finish' || this.state === 'slowmo_replay' || this.state === 'podium' || this.state === 'finished') return;
+    this.car.finishedAt = this.raceTime;
     this.hud.hideQuiz();
     this.audio.updateEngine(0, false, false);
-    this.hud.showToast('결승선 통과!', 'good', 2200);
+    this.hud.showToast('결승선 통과! 다른 레이서를 기다리는 중…', 'good', 2200);
 
-    const entries = [
-      { name: this.car.name, me: true, finished: true, time: this.raceTime, distance: this.car.raceDistance, accuracy: this.quiz.accuracy },
-      ...this.rivals.rivals.map((r) => ({
-        name: `AI · ${r.name}`,
-        me: false,
-        finished: r.lap >= CONFIG.laps,
-        time: r.finishTime || null,
-        distance: r.raceDistance,
-        accuracy: r.accuracy,
+    if (this.isMultiplayer && !this.isHostSpectator) {
+      room.sendState({
+        lap: CONFIG.laps,
+        progress: this.car.progress,
+        lateral: this.car.lateral,
+        speed: 0,
+        yaw: this.car.yaw,
+        finishedAt: this.raceTime,
+      }).catch(() => {});
+    }
+
+    if (this._checkAllFinished()) {
+      this._startSlowmoReplay();
+    } else {
+      this.state = 'waiting_finish';
+      this._spectateIndex = -1;
+      this._waitTimeoutT = 0;
+      this._showSpectateBar(true);
+      this._updateSpectateStatus();
+    }
+  }
+
+  _bindSpectateUI() {
+    document.getElementById('btn-spec-prev')?.addEventListener('click', () => this._cycleSpectate(-1));
+    document.getElementById('btn-spec-me')?.addEventListener('click', () => {
+      this._spectateIndex = -1;
+      this._updateSpectateStatus();
+    });
+    document.getElementById('btn-spec-next')?.addEventListener('click', () => this._cycleSpectate(1));
+  }
+
+  _showSpectateBar(show) {
+    const bar = document.getElementById('spectate-bar');
+    if (bar) bar.hidden = !show;
+  }
+
+  _showReplayBanner(show, winnerName = '') {
+    const banner = document.getElementById('replay-banner');
+    if (!banner) return;
+    banner.hidden = !show;
+    const el = document.getElementById('replay-winner');
+    if (el && winnerName) el.textContent = `${winnerName} 1등 골인!`;
+  }
+
+  _getSpectateTargets() {
+    if (this.isMultiplayer) {
+      return [...this.remoteCars.values()].map((rc) => ({
+        name: rc.name,
+        car: rc,
+        finished: rc.lap >= CONFIG.laps,
+      }));
+    }
+    return this.rivals.rivals.map((r) => ({
+      name: `AI · ${r.name}`,
+      car: r.car,
+      finished: r.lap >= CONFIG.laps,
+    }));
+  }
+
+  _cycleSpectate(dir) {
+    const list = this._getSpectateTargets();
+    if (!list.length) return;
+    if (this._spectateIndex < 0) {
+      this._spectateIndex = dir > 0 ? 0 : list.length - 1;
+    } else {
+      this._spectateIndex = (this._spectateIndex + dir + list.length) % list.length;
+    }
+    this._updateSpectateStatus();
+  }
+
+  _updateSpectateStatus() {
+    const list = this._getSpectateTargets();
+    const doneCount = (this.car.finishedAt ? 1 : 0) + list.filter((x) => x.finished).length;
+    const totalCount = (this.isHostSpectator ? 0 : 1) + list.length;
+    const statusEl = document.getElementById('spectate-status');
+    const targetEl = document.getElementById('spectate-target');
+    if (statusEl) statusEl.textContent = `🏁 완주 대기 중 (${doneCount} / ${totalCount}명 완주)`;
+    if (targetEl) {
+      if (this._spectateIndex < 0 || !list[this._spectateIndex]) {
+        targetEl.textContent = '내 차 대기 화면';
+      } else {
+        targetEl.textContent = `관전 중: ${list[this._spectateIndex].name}`;
+      }
+    }
+  }
+
+  _updateSpectateCamera(dt) {
+    const list = this._getSpectateTargets();
+    const target = list[this._spectateIndex]?.car;
+    if (!target) {
+      this.cameraRig.update(dt, 0);
+      return;
+    }
+    const pos = target.group.position;
+    const fwd = new THREE.Vector3(Math.sin(target.yaw), 0, Math.cos(target.yaw));
+    const desired = pos.clone().add(new THREE.Vector3(0, 3.2, 0)).addScaledVector(fwd, -7.4);
+    const look = pos.clone().add(new THREE.Vector3(0, 1.35, 0)).addScaledVector(fwd, 10);
+    this.camera.position.lerp(desired, 1 - Math.exp(-8 * dt));
+    this.camera.lookAt(look);
+    this.sceneRig.followShadow(pos);
+  }
+
+  _checkAllFinished() {
+    if (this.isMultiplayer) {
+      const myDone = this.isHostSpectator || !!this.car.finishedAt;
+      const remotesDone = [...this.remoteCars.values()].every((rc) => rc.lap >= CONFIG.laps);
+      return myDone && remotesDone;
+    }
+    return !!this.car.finishedAt && this.rivals.rivals.every((r) => r.lap >= CONFIG.laps);
+  }
+
+  _allRacersSnapshot() {
+    const out = [];
+    if (!this.isHostSpectator) {
+      out.push({
+        id: 'me',
+        name: this.car.name,
+        car: this.car,
+        pos: this.car.group.position.clone(),
+        yaw: this.car.yaw,
+        wheelSpin: this.car.wheelSpin,
+        lap: this.car.lap,
+      });
+    }
+    if (this.isMultiplayer) {
+      for (const [uid, rc] of this.remoteCars.entries()) {
+        out.push({
+          id: uid,
+          name: rc.name,
+          car: rc,
+          pos: rc.group.position.clone(),
+          yaw: rc.yaw,
+          wheelSpin: rc.wheelSpin,
+          lap: rc.lap,
+        });
+      }
+    } else {
+      for (const r of this.rivals.rivals) {
+        out.push({
+          id: `ai_${r.name}`,
+          name: `AI · ${r.name}`,
+          car: r.car,
+          pos: r.group.position.clone(),
+          yaw: r.car.yaw,
+          wheelSpin: r.car.wheelSpin,
+          lap: r.lap,
+        });
+      }
+    }
+    return out;
+  }
+
+  _recordReplayFrame(dt) {
+    this._replaySnapT += dt;
+    if (this._replaySnapT < 0.033) return;
+    this._replaySnapT = 0;
+
+    const snap = {
+      t: this.raceTime,
+      cars: this._allRacersSnapshot().map((c) => ({
+        id: c.id,
+        pos: c.pos,
+        yaw: c.yaw,
+        wheelSpin: c.wheelSpin,
       })),
-    ];
+    };
+    this._replayBuffer.push(snap);
+    if (this._replayBuffer.length > 140) this._replayBuffer.shift();
+
+    if (this._winnerCrossedAt !== null && !this._winnerReplay && this.raceTime - this._winnerCrossedAt >= 0.65) {
+      this._winnerReplay = this._replayBuffer.slice(-110);
+    }
+  }
+
+  _checkWinnerCrossed() {
+    if (this._winnerId !== null) return;
+    for (const c of this._allRacersSnapshot()) {
+      if (c.lap >= CONFIG.laps) {
+        this._winnerId = c.id;
+        this._winnerName = c.name;
+        this._winnerCrossedAt = this.raceTime;
+        break;
+      }
+    }
+  }
+
+  _startSlowmoReplay() {
+    this._showSpectateBar(false);
+    this.hud.setHudVisible(false);
+    this.audio.updateEngine(0, false, false);
+
+    if (!this._winnerReplay && this._replayBuffer.length > 8) {
+      this._winnerReplay = this._replayBuffer.slice(-110);
+    }
+    if (!this._winnerReplay || this._winnerReplay.length < 4) {
+      this._enterPodium();
+      return;
+    }
+
+    this.state = 'slowmo_replay';
+    this._replayPlayT = 0;
+    this._showReplayBanner(true, this._winnerName || '1위');
+  }
+
+  _updateSlowmoReplay(dt) {
+    // 0.34x 슬로우모션 재생 (총 3.4초 내외)
+    this._replayPlayT += dt * 0.34;
+    const frames = this._winnerReplay;
+    const startT = frames[0].t;
+    const endT = frames[frames.length - 1].t;
+    const curT = startT + this._replayPlayT;
+
+    if (curT >= endT || this._replayPlayT > 4.0) {
+      this._showReplayBanner(false);
+      this._enterPodium();
+      return;
+    }
+
+    // 가장 가까운 두 프레임 보간
+    let f0 = frames[0];
+    let f1 = frames[frames.length - 1];
+    for (let i = 0; i < frames.length - 1; i++) {
+      if (frames[i].t <= curT && frames[i + 1].t >= curT) {
+        f0 = frames[i];
+        f1 = frames[i + 1];
+        break;
+      }
+    }
+    const alpha = f1.t > f0.t ? (curT - f0.t) / (f1.t - f0.t) : 0;
+    const racers = this._allRacersSnapshot();
+    let winnerPos = null;
+    let winnerYaw = 0;
+
+    for (const r of racers) {
+      const a = f0.cars.find((x) => x.id === r.id);
+      const b = f1.cars.find((x) => x.id === r.id);
+      if (a && b) {
+        r.car.group.position.lerpVectors(a.pos, b.pos, alpha);
+        r.car.group.rotation.y = a.yaw + (b.yaw - a.yaw) * alpha;
+        r.car.group.visible = true;
+        if (r.id === this._winnerId) {
+          winnerPos = r.car.group.position.clone();
+          winnerYaw = r.car.group.rotation.y;
+        }
+      }
+    }
+
+    if (winnerPos) {
+      const fwd = new THREE.Vector3(Math.sin(winnerYaw), 0, Math.cos(winnerYaw));
+      const side = new THREE.Vector3(Math.cos(winnerYaw), 0, -Math.sin(winnerYaw));
+      const camPos = winnerPos.clone().addScaledVector(fwd, 9.5).addScaledVector(side, 4.8).add(new THREE.Vector3(0, 3.6, 0));
+      this.camera.position.lerp(camPos, 1 - Math.exp(-10 * dt));
+      this.camera.lookAt(winnerPos.clone().add(new THREE.Vector3(0, 1.1, 0)));
+      this.camera.fov = 52;
+      this.camera.updateProjectionMatrix();
+      this.sceneRig.followShadow(winnerPos);
+    }
+  }
+
+  _enterPodium() {
+    this.state = 'podium';
+    this._showSpectateBar(false);
+    this._showReplayBanner(false);
+    this.hud.setHudVisible(false);
+
+    const entries = [];
+    if (!this.isHostSpectator) {
+      entries.push({
+        name: this.car.name,
+        me: true,
+        finished: !!this.car.finishedAt,
+        time: this.car.finishedAt || this.raceTime,
+        distance: this.car.raceDistance,
+        accuracy: this.quiz.accuracy,
+        color: this.car.color,
+        bodyShape: this.car.bodyShape,
+        character: this.car.character,
+        accessory: this.car.accessory,
+      });
+    }
+    if (this.isMultiplayer) {
+      for (const rc of this.remoteCars.values()) {
+        entries.push({
+          name: rc.name,
+          me: false,
+          finished: rc.lap >= CONFIG.laps,
+          time: rc.finishedAt || null,
+          distance: rc.raceDistance,
+          accuracy: null,
+          color: rc.color,
+          bodyShape: rc.bodyShape,
+          character: rc.character,
+          accessory: rc.accessory,
+        });
+      }
+    } else {
+      for (const r of this.rivals.rivals) {
+        entries.push({
+          name: `AI · ${r.name}`,
+          me: false,
+          finished: r.lap >= CONFIG.laps,
+          time: r.finishTime || null,
+          distance: r.raceDistance,
+          accuracy: r.accuracy,
+          color: r.car.color,
+          bodyShape: r.car.bodyShape,
+          character: r.car.character,
+          accessory: r.car.accessory,
+        });
+      }
+    }
+
     entries.sort((a, b) => {
       if (a.finished && b.finished) return a.time - b.time;
       if (a.finished) return -1;
       if (b.finished) return 1;
       return b.distance - a.distance;
     });
+
+    const top3 = entries.slice(0, 3).map((e, idx) => ({ ...e, rank: idx + 1 }));
+    this.podium.build(top3);
+    this.podium.update(0, this.camera);
 
     const myRank = entries.findIndex((e) => e.me) + 1;
     const rows = entries.map((e, i) => ({
@@ -656,8 +1026,8 @@ export class Game {
     }));
 
     this.hud.showResult({
-      title: myRank === 1 ? '우승!' : `${myRank}위 완주`,
-      sub: `기록 ${fmt(this.raceTime)} · 퀴즈 정답률 ${this.quiz.accuracy === null ? '—' : this.quiz.accuracy + '%'} · 최고 ${this.quiz.bestStreak}연속`,
+      title: myRank === 1 ? '🏆 우승!' : myRank > 0 ? `${myRank}위 완주` : '경기 종료',
+      sub: `기록 ${fmt(this.car.finishedAt || this.raceTime)} · 퀴즈 정답률 ${this.quiz.accuracy === null ? '—' : this.quiz.accuracy + '%'} · 최고 ${this.quiz.bestStreak}연속`,
       rows,
     });
   }
@@ -771,6 +1141,7 @@ export class Game {
         rc.targetLateral = Number(p.lateral || 0);
         rc.targetSpeed = Number(p.speed || 0);
         if (typeof p.yaw === 'number') rc.targetYaw = p.yaw;
+        if (typeof p.finishedAt === 'number') rc.finishedAt = p.finishedAt;
       }
     }
     for (const [uid, rc] of this.remoteCars.entries()) {
@@ -813,9 +1184,6 @@ export class Game {
   finishMultiplayer() {
     this.isMultiplayer = false;
     this.isHostSpectator = false;
-    for (const rc of this.remoteCars.values()) this.scene.remove(rc.group);
-    this.remoteCars.clear();
-    for (const r of this.rivals.rivals) r.group.visible = true;
-    this.finish();
+    this._startSlowmoReplay();
   }
 }
