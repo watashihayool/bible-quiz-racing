@@ -1,7 +1,9 @@
 /**
  * game/lobby.js — Google 로그인 + 방 생성/참가 + 4×5(20슬롯) 대기실 + 운영자 모드 컨트롤러
  */
+import * as THREE from 'three';
 import { room } from '../net/index.js';
+import { createCarModel } from './car.js';
 
 export class LobbyController {
   constructor(game) {
@@ -28,6 +30,7 @@ export class LobbyController {
       lobbyChar: document.getElementById('lobby-char'),
       lobbyAcc: document.getElementById('lobby-acc'),
       lobbyColor: document.getElementById('lobby-color'),
+      lobbyPreview: document.getElementById('lobby-preview'),
       btnCreate: document.getElementById('btn-create-room'),
       btnJoin: document.getElementById('btn-join-room'),
       roomCodeInput: document.getElementById('mp-room-code'),
@@ -47,6 +50,59 @@ export class LobbyController {
 
     this._bind();
     this._initAuth();
+    this._initPreview();
+  }
+
+  _initPreview() {
+    const canvas = this.el.lobbyPreview;
+    if (!canvas) return;
+    try {
+      const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+      renderer.setSize(170, 112, false);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(40, 170 / 112, 0.1, 30);
+      camera.position.set(0, 2.0, 4.9);
+      camera.lookAt(0, 0.9, 0);
+      scene.add(new THREE.AmbientLight(0xffffff, 1.35));
+      const dir = new THREE.DirectionalLight(0xfffbeb, 1.4);
+      dir.position.set(4, 6, 5);
+      scene.add(dir);
+
+      const holder = new THREE.Group();
+      scene.add(holder);
+      this._preview = { renderer, scene, camera, holder, angle: 0 };
+      this._updatePreviewModel();
+
+      const tick = () => {
+        if (!this._preview) return;
+        requestAnimationFrame(tick);
+        if (this.el.lobbyScreen?.hidden) return;
+        this._preview.angle += 0.018;
+        this._preview.holder.rotation.y = this._preview.angle;
+        this._preview.renderer.render(this._preview.scene, this._preview.camera);
+      };
+      requestAnimationFrame(tick);
+    } catch {
+      // WebGL 컨텍스트 제한 시 무시
+    }
+  }
+
+  _updatePreviewModel() {
+    if (!this._preview) return;
+    const { holder } = this._preview;
+    while (holder.children.length) holder.remove(holder.children[0]);
+    const c = this._getCustomization();
+    const hex = parseInt(c.color.replace('#', ''), 16) || 0x2bd2ff;
+    const m = createCarModel({
+      bodyColor: hex,
+      bodyShape: c.bodyShape,
+      character: c.character,
+      accessory: c.accessory,
+      isPlayer: false,
+    });
+    m.group.position.set(0, -0.1, 0);
+    holder.add(m.group);
   }
 
   _showError(msg) {
@@ -119,6 +175,7 @@ export class LobbyController {
       character: c.character,
       accessory: c.accessory,
     });
+    this._updatePreviewModel();
     if (room.roomCode && !room.isHost) {
       room.updateCustomization(c).catch(() => {});
     }

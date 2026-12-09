@@ -232,29 +232,32 @@
         <div class="lobby-grid" id="lobby-grid"></div>
 
         <div class="lobby-foot" id="lobby-player-controls">
-          <div class="lobby-custom-bar" id="lobby-custom-bar">
-            <select id="lobby-shape" title="자동차 모양">
-              <option value="classic">동글 클래식</option>
-              <option value="sport">스피드 스포츠</option>
-              <option value="jeep">튼튼 버기</option>
-              <option value="formula">날렵 포뮬러</option>
-              <option value="truck">미니 트럭</option>
-            </select>
-            <select id="lobby-char" title="캐릭터">
-              <option value="helmet">헬멧 레이서</option>
-              <option value="bunny">토끼 귀</option>
-              <option value="crown">금빛 왕관</option>
-              <option value="angel">천사 링</option>
-              <option value="cat">고양이 귀</option>
-            </select>
-            <select id="lobby-acc" title="악세사리">
-              <option value="none">악세사리 없음</option>
-              <option value="wing">천사 날개</option>
-              <option value="flag">응원 깃발</option>
-              <option value="halo">골드 링</option>
-              <option value="antenna">별 안테나</option>
-            </select>
-            <input type="color" id="lobby-color" value="#2bd2ff" title="자동차 색" />
+          <div class="lobby-custom-wrap">
+            <canvas id="lobby-preview" width="170" height="112" aria-label="내 카트 미리보기"></canvas>
+            <div class="lobby-custom-bar" id="lobby-custom-bar">
+              <select id="lobby-shape" title="자동차 모양">
+                <option value="classic">동글 클래식</option>
+                <option value="sport">스피드 스포츠</option>
+                <option value="jeep">튼튼 버기</option>
+                <option value="formula">날렵 포뮬러</option>
+                <option value="truck">미니 트럭</option>
+              </select>
+              <select id="lobby-char" title="캐릭터">
+                <option value="helmet">헬멧 레이서</option>
+                <option value="bunny">토끼 귀</option>
+                <option value="crown">금빛 왕관</option>
+                <option value="angel">천사 링</option>
+                <option value="cat">고양이 귀</option>
+              </select>
+              <select id="lobby-acc" title="악세사리">
+                <option value="none">악세사리 없음</option>
+                <option value="wing">천사 날개</option>
+                <option value="flag">응원 깃발</option>
+                <option value="halo">골드 링</option>
+                <option value="antenna">별 안테나</option>
+              </select>
+              <input type="color" id="lobby-color" value="#2bd2ff" title="자동차 색" />
+            </div>
           </div>
           <button class="btn-start" id="btn-toggle-ready"><span>준비 완료 (READY)</span><i>✓</i></button>
           <p class="lobby-hint">모든 참가자가 READY가 되면 운영자가 경기를 시작합니다.</p>

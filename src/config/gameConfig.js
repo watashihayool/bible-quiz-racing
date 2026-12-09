@@ -39,7 +39,7 @@ export const CONFIG = {
   boostMultiplier: 1.42,
   autoDriveDuration: 5,
   autoDriveMultiplier: 1.3,
-  pickupCooldown: 8,         // 같은 아이템 재등장까지(초)
+  pickupCooldown: 11,        // 같은 아이템 재등장까지(초)
   pickupRadius: 1.95,        // 실제 차체와 상자 크기에 맞춘 판정 반경
 
   // ── 연속 정답 보너스 ─────────────────────────────────────

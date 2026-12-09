@@ -8,9 +8,9 @@ import { createCarModel } from './car.js';
 import { CONFIG } from '../config/gameConfig.js';
 
 const RIVAL_SETUP = [
-  { name: '루가', color: 0xffb347, accent: 0xffe0a3, lane: 3.4, speed: 39.5, accuracy: 0.72, offset: -0.004 },
-  { name: '마가', color: 0xff3ea5, accent: 0xffc2e4, lane: -1.2, speed: 40.5, accuracy: 0.78, offset: -0.009 },
-  { name: '디모데', color: 0x8f7bff, accent: 0xd6ccff, lane: 1.6, speed: 38.5, accuracy: 0.65, offset: -0.014 },
+  { name: '루가', color: 0xffb347, accent: 0xffe0a3, lane: 3.4, speed: 41.8, accuracy: 0.72, offset: -0.004, bodyShape: 'sport', character: 'bunny', accessory: 'flag' },
+  { name: '마가', color: 0xff3ea5, accent: 0xffc2e4, lane: -1.2, speed: 42.8, accuracy: 0.78, offset: -0.009, bodyShape: 'formula', character: 'crown', accessory: 'wing' },
+  { name: '디모데', color: 0x8f7bff, accent: 0xd6ccff, lane: 1.6, speed: 41.0, accuracy: 0.65, offset: -0.014, bodyShape: 'jeep', character: 'cat', accessory: 'antenna' },
 ];
 
 class Rival {
@@ -26,7 +26,14 @@ class Rival {
     this.phase = Math.random() * Math.PI * 2;
     this.index = index;
 
-    const model = createCarModel({ bodyColor: setup.color, accentColor: setup.accent, isPlayer: false });
+    const model = createCarModel({
+      bodyColor: setup.color,
+      accentColor: setup.accent,
+      isPlayer: false,
+      bodyShape: setup.bodyShape || 'classic',
+      character: setup.character || 'helmet',
+      accessory: setup.accessory || 'none',
+    });
     this.group = model.group;
     this.group.name = `rival:${setup.name}`;
     this.wheels = model.wheels;
@@ -47,6 +54,8 @@ class Rival {
     this._spin = 0;
     this.stopTimer = 0;
     this.boostTimer = 0;
+    this.itemTimer = 9 + Math.random() * 7;
+    this.padCooldown = 0;
     this.quizPending = false;
     this.quizRespondIn = 0;
     this.quizAsked = 0;
@@ -79,6 +88,8 @@ class Rival {
     this.finishTime = null;
     this.stopTimer = 0;
     this.boostTimer = 0;
+    this.itemTimer = 9 + Math.random() * 7;
+    this.padCooldown = 0;
     this.quizPending = false;
     this.quizRespondIn = 0;
     this.quizAsked = 0;
@@ -100,7 +111,7 @@ class Rival {
     this.place(0);
   }
 
-  update(dt, t, playerDistance, onQuizResult) {
+  update(dt, t, playerDistance, onQuizResult, onItemUse) {
     if (this.quizPending && !this.finished) {
       this.quizRespondIn -= dt;
       if (this.quizRespondIn <= 0) {
@@ -109,7 +120,7 @@ class Rival {
         const ok = Math.random() < this.accuracyRate;
         if (ok) {
           this.quizCorrect += 1;
-          this.boostTimer = 1.5;
+          this.boostTimer = 1.8;
         } else {
           this.stopTimer = CONFIG.quizStopTime;
           this.boostTimer = 0;
@@ -120,6 +131,30 @@ class Rival {
 
     if (this.stopTimer > 0) this.stopTimer = Math.max(0, this.stopTimer - dt);
     if (this.boostTimer > 0) this.boostTimer = Math.max(0, this.boostTimer - dt);
+    if (this.padCooldown > 0) this.padCooldown = Math.max(0, this.padCooldown - dt);
+
+    // AI 아이템 주기적 획득 및 사용 (부스트 / 오토터보)
+    if (!this.finished && this.stopTimer <= 0) {
+      this.itemTimer -= dt;
+      if (this.itemTimer <= 0) {
+        this.itemTimer = 11 + Math.random() * 8;
+        const behind = this.raceDistance < playerDistance - 0.015;
+        const dur = behind ? 3.2 : 2.3;
+        this.boostTimer = Math.max(this.boostTimer, dur);
+        onItemUse?.(this, behind ? '터보 부스트' : '은혜 부스트');
+      }
+      if (this.padCooldown <= 0 && this.track.boostPads) {
+        for (const pad of this.track.boostPads) {
+          const dx = this.group.position.x - pad.position.x;
+          const dz = this.group.position.z - pad.position.z;
+          if (dx * dx + dz * dz < 14) {
+            this.padCooldown = 2.0;
+            this.boostTimer = Math.max(this.boostTimer, 1.5);
+            break;
+          }
+        }
+      }
+    }
 
     if (this.finished) {
       this.speed *= 0.985;
@@ -128,14 +163,15 @@ class Rival {
       this.speed = Math.max(0, this.speed - 38 * dt);
       if (this.flame) this.flame.visible = false;
     } else {
-      // 러버밴딩: 플레이어보다 빠르지 않게 유지하되 너무 처지지 않게만 보정
+      // 러버밴딩: 플레이어와 팽팽한 경쟁을 유지
       const gap = this.raceDistance - playerDistance;
       let factor = 1;
-      if (gap < -0.08) factor = 1.04;
-      else if (gap > 0.04) factor = 0.88;
-      if (this.boostTimer > 0) factor *= 1.18;
-      const target = this.baseSpeed * factor;
-      this.speed += (target - this.speed) * Math.min(1, dt * 1.8);
+      if (gap < -0.06) factor = 1.12;
+      else if (gap < -0.02) factor = 1.06;
+      else if (gap > 0.05) factor = 0.93;
+      if (this.boostTimer > 0) factor *= 1.24;
+      const target = Math.min(CONFIG.maxSpeed * 0.96, this.baseSpeed * factor);
+      this.speed += (target - this.speed) * Math.min(1, dt * 2.2);
       if (this.flame) {
         this.flame.visible = this.boostTimer > 0;
         if (this.flame.visible) {
@@ -168,7 +204,7 @@ class Rival {
     this.bumpRoll *= Math.pow(0.02, dt);
     let desiredLat = this.lane + Math.sin(t * 0.45 + this.phase) * 1.6 + this.bumpLateral;
     if (this.track.isSplitAt?.(this.progress)) {
-      const splitSide = (this.index % 2 === 0) ? -5.8 : 5.8;
+      const splitSide = (this.index % 2 === 0) ? -7.8 : 7.8;
       desiredLat = splitSide + Math.sin(t * 0.45 + this.phase) * 0.9 + this.bumpLateral;
     }
     this.lateral += (THREE.MathUtils.clamp(desiredLat, -11.0, 11.0) - this.lateral) * Math.min(1, 6 * dt);
@@ -196,9 +232,10 @@ class Rival {
 }
 
 export class RivalPack {
-  constructor({ scene, track, onQuizResult = null }) {
+  constructor({ scene, track, onQuizResult = null, onItemUse = null }) {
     this.track = track;
     this.onQuizResult = onQuizResult;
+    this.onItemUse = onItemUse;
     this.rivals = RIVAL_SETUP.map((setup, i) => new Rival({ scene, track, setup, index: i }));
     this.t = 0;
   }
@@ -214,7 +251,7 @@ export class RivalPack {
 
   update(dt, playerDistance) {
     this.t += dt;
-    for (const r of this.rivals) r.update(dt, this.t, playerDistance, this.onQuizResult);
+    for (const r of this.rivals) r.update(dt, this.t, playerDistance, this.onQuizResult, this.onItemUse);
   }
 
   /** 바로 앞에 있는(가장 근접한) 라이벌 */

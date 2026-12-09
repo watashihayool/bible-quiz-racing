@@ -70,6 +70,9 @@ export class Game {
           this.hud?.pushEvent(`${rival.name} 오답! (${CONFIG.quizStopTime}초 정지)`);
         }
       },
+      onItemUse: (rival, itemName) => {
+        this.hud?.pushEvent(`${rival.name} · ${itemName} 사용!`);
+      },
     });
     this.pickups = new PickupField({ scene: this.scene, track: this.track, effects: this.effects });
 
@@ -659,16 +662,25 @@ export class Game {
     });
   }
 
-  // ── 메뉴 카메라 ─────────────────────────────────────────
+  // ── 메뉴 카메라 (커마 시 내 카트 & 캐릭터를 화면 왼쪽에 선명하게 클로즈업) ──
   _updateMenuCamera(dt) {
-    this._menuAngle += dt * 0.12;
+    this._menuAngle += dt * 0.36;
     const target = this.car.group.position;
-    const r = 12.5;
+    const r = 5.4;
     const x = target.x + Math.cos(this._menuAngle) * r;
     const z = target.z + Math.sin(this._menuAngle) * r;
-    this.camera.position.set(x, 4.1 + Math.sin(this._menuAngle * 0.7) * 0.8, z);
-    this.camera.lookAt(target.x, 1.15, target.z);
-    this.camera.fov = 58;
+    const camY = target.y + 2.05 + Math.sin(this._menuAngle * 0.8) * 0.22;
+    this.camera.position.set(x, camY, z);
+
+    // 카트가 화면 왼쪽에 보이도록 카메라 시선점을 오른쪽으로 약간 이동
+    const toTargetX = target.x - x;
+    const toTargetZ = target.z - z;
+    const len = Math.hypot(toTargetX, toTargetZ) || 1;
+    const rightX = -toTargetZ / len;
+    const rightZ = toTargetX / len;
+    const shift = window.innerWidth > 860 ? 1.55 : 0;
+    this.camera.lookAt(target.x + rightX * shift, target.y + 1.0, target.z + rightZ * shift);
+    this.camera.fov = 50;
     this.camera.updateProjectionMatrix();
   }
 

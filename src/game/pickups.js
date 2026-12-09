@@ -9,20 +9,14 @@ import { ITEM_TYPES } from './items.js';
 import { glowTexture, toonGradient } from './textures.js';
 
 const SPOTS = [
-  { u: 0.045, lat: -5.2 },
-  { u: 0.11, lat: 5.2 },
-  { u: 0.18, lat: 0 },
-  { u: 0.25, lat: -5.5 },
-  { u: 0.33, lat: 5.0 },
-  { u: 0.40, lat: -2.0 },
-  { u: 0.48, lat: 5.2 },
-  { u: 0.56, lat: -4.8 },
-  { u: 0.63, lat: 2.5 },
-  { u: 0.71, lat: -5.2 },
-  { u: 0.78, lat: 5.2 },
-  { u: 0.85, lat: 0 },
-  { u: 0.92, lat: -4.5 },
-  { u: 0.96, lat: 4.5 },
+  { u: 0.08, lat: 0 },
+  { u: 0.255, lat: 6.2 },  // 갈림길 1 오른쪽(아이템 길)
+  { u: 0.37, lat: -3.5 },
+  { u: 0.51, lat: 3.5 },
+  { u: 0.62, lat: 0 },
+  { u: 0.695, lat: 6.2 },  // 갈림길 2 오른쪽(아이템 길)
+  { u: 0.83, lat: -3.5 },
+  { u: 0.94, lat: 2.5 },
 ];
 
 const BOX_COLORS = ['#38bdf8', '#fbbf24', '#f472b6', '#4ade80'];

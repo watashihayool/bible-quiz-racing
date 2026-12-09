@@ -83,44 +83,89 @@ export function createCarModel({
 
   const paint = paintMaterial(bodyColor);
 
-  // 1) 자동차 모양 (classic / sport / jeep / formula / truck)
+  // 1) 자동차 모양 (classic / sport / jeep / formula / truck) — 차종별 개성 뚜렷한 실루엣
   const isSport = bodyShape === 'sport';
   const isJeep = bodyShape === 'jeep';
   const isFormula = bodyShape === 'formula';
   const isTruck = bodyShape === 'truck';
-  const chassisH = isJeep ? 0.72 : isTruck ? 0.68 : isFormula ? 0.34 : isSport ? 0.44 : 0.56;
-  const chassisW = isFormula ? 1.38 : isSport ? 1.68 : isTruck ? 1.92 : 1.78;
+  const chassisH = isJeep ? 0.76 : isTruck ? 0.62 : isFormula ? 0.30 : isSport ? 0.42 : 0.56;
+  const chassisW = isFormula ? 1.24 : isSport ? 1.72 : isTruck ? 1.94 : 1.78;
   const chassis = new THREE.Mesh(
-    new RoundedBoxGeometry(chassisW, chassisH, isFormula ? 3.55 : 3.25, 6, isSport || isFormula ? 0.14 : 0.26),
+    new RoundedBoxGeometry(chassisW, chassisH, isFormula ? 3.65 : 3.25, 6, isSport || isFormula ? 0.14 : 0.26),
     paint
   );
-  chassis.position.set(0, isJeep ? 0.56 : isFormula ? 0.38 : 0.48, -0.05);
+  chassis.position.set(0, isJeep ? 0.62 : isFormula ? 0.36 : 0.48, -0.05);
   chassis.castShadow = true;
   visuals.add(chassis);
 
   // 둥근 보닛 노즈 (앞쪽) + 레이싱 스트라이프
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(isFormula ? 0.58 : isSport ? 0.78 : 0.84, 20, 14), paint);
-  nose.scale.set(isFormula ? 0.75 : isSport ? 0.92 : 1.0, isFormula ? 0.32 : isSport ? 0.36 : 0.44, isFormula ? 1.45 : isSport ? 1.25 : 1.05);
-  nose.position.set(0, isJeep ? 0.58 : isFormula ? 0.42 : 0.5, isSport || isFormula ? 1.48 : 1.32);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(isFormula ? 0.52 : isSport ? 0.78 : 0.84, 20, 14), paint);
+  nose.scale.set(isFormula ? 0.62 : isSport ? 0.92 : 1.0, isFormula ? 0.28 : isSport ? 0.32 : 0.44, isFormula ? 1.65 : isSport ? 1.32 : 1.05);
+  nose.position.set(0, isJeep ? 0.62 : isFormula ? 0.38 : 0.5, isFormula ? 1.75 : isSport ? 1.52 : 1.32);
   nose.castShadow = true;
   visuals.add(nose);
 
   const racingStripe = new THREE.Mesh(new RoundedBoxGeometry(0.36, 0.06, 1.45, 3, 0.03), whiteMat);
-  racingStripe.position.set(0, isJeep ? 0.92 : isFormula ? 0.58 : isSport ? 0.72 : 0.78, 0.96);
+  racingStripe.position.set(0, isJeep ? 1.0 : isFormula ? 0.54 : isSport ? 0.7 : 0.78, 0.96);
   visuals.add(racingStripe);
 
   if (isJeep) {
-    const rollBar = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.07, 8, 20, Math.PI), whiteMat);
-    rollBar.position.set(0, 1.05, -0.58);
+    // 튼튼 버기: 지붕 롤케이지 + 루프 서치라이트 3개 + 뒤쪽 스페어 타이어
+    const rollBar = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.08, 8, 20, Math.PI), whiteMat);
+    rollBar.position.set(0, 1.12, -0.58);
     visuals.add(rollBar);
+    const roofBar = new THREE.Mesh(new RoundedBoxGeometry(1.3, 0.1, 0.28, 3, 0.04), carbonMat);
+    roofBar.position.set(0, 1.92, -0.55);
+    visuals.add(roofBar);
+    for (const lx of [-0.42, 0, 0.42]) {
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      lamp.position.set(lx, 2.02, -0.45);
+      visuals.add(lamp);
+    }
+    const spareTire = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.14, 10, 20), tireMat);
+    spareTire.position.set(0, 0.78, -1.88);
+    visuals.add(spareTire);
+  } else if (isSport) {
+    // 스피드 스포츠: 프론트 스플리터 + 사이드 에어 인테이크 + 대형 듀얼 리어 스포일러
+    const splitter = new THREE.Mesh(new RoundedBoxGeometry(1.92, 0.08, 0.55, 3, 0.03), carbonMat);
+    splitter.position.set(0, 0.22, 1.75);
+    visuals.add(splitter);
+    for (const sign of [1, -1]) {
+      const fin = new THREE.Mesh(new RoundedBoxGeometry(0.12, 0.34, 0.9, 3, 0.04), paint);
+      fin.position.set(sign * 0.92, 0.56, -0.45);
+      visuals.add(fin);
+    }
+    const bigWing = new THREE.Mesh(new RoundedBoxGeometry(1.96, 0.1, 0.44, 4, 0.04), paint);
+    bigWing.position.set(0, 1.24, -1.62);
+    visuals.add(bigWing);
   } else if (isFormula) {
-    const frontWing = new THREE.Mesh(new RoundedBoxGeometry(2.15, 0.09, 0.45, 3, 0.03), whiteMat);
-    frontWing.position.set(0, 0.28, 1.85);
+    // 날렵 포뮬러: 넓은 프론트 윙 + 사이드 포드 + 에어박스 인테이크 + 높은 리어 윙
+    const frontWing = new THREE.Mesh(new RoundedBoxGeometry(2.35, 0.09, 0.52, 3, 0.03), whiteMat);
+    frontWing.position.set(0, 0.24, 2.02);
     visuals.add(frontWing);
+    const airbox = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.48, 0.75, 4, 0.1), paint);
+    airbox.position.set(0, 1.1, -0.78);
+    visuals.add(airbox);
+    const fWingRear = new THREE.Mesh(new RoundedBoxGeometry(1.88, 0.1, 0.46, 3, 0.03), paint);
+    fWingRear.position.set(0, 1.28, -1.78);
+    visuals.add(fWingRear);
   } else if (isTruck) {
-    const cab = new THREE.Mesh(new RoundedBoxGeometry(1.65, 0.65, 1.15, 5, 0.16), whiteMat);
-    cab.position.set(0, 1.08, 0.42);
+    // 귀여운 미니 트럭: 앞쪽 높은 캐빈 + 유리창 + 뒤쪽 오픈 적재함
+    const cab = new THREE.Mesh(new RoundedBoxGeometry(1.74, 0.78, 1.28, 5, 0.18), whiteMat);
+    cab.position.set(0, 1.12, 0.55);
     visuals.add(cab);
+    const windShield = new THREE.Mesh(new RoundedBoxGeometry(1.48, 0.42, 0.12, 3, 0.05), glassMat);
+    windShield.position.set(0, 1.18, 1.18);
+    windShield.rotation.x = -0.18;
+    visuals.add(windShield);
+    for (const sign of [1, -1]) {
+      const bedWall = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.42, 1.45, 3, 0.06), paint);
+      bedWall.position.set(sign * 0.86, 0.94, -0.88);
+      visuals.add(bedWall);
+    }
+    const tailGate = new THREE.Mesh(new RoundedBoxGeometry(1.86, 0.42, 0.18, 3, 0.06), paint);
+    tailGate.position.set(0, 0.94, -1.56);
+    visuals.add(tailGate);
   }
 
   // 둥글둥글 앞뒤 화이트 범퍼 튜브
@@ -203,112 +248,160 @@ export function createCarModel({
   steeringWheel.rotation.x = -0.45;
   visuals.add(steeringWheel);
 
-  // 드라이버 캐릭터 (카트 위 동글동글한 헬멧 친구)
+  // 드라이버 캐릭터 (카트 위 동글동글한 캐릭터 5종 — 얼굴/표정/복장까지 개성 있게)
   const driverGroup = new THREE.Group();
+  const skinMat = new THREE.MeshToonMaterial({ color: 0xffdfc4, gradientMap: toonGradient() });
+  const pinkMat = new THREE.MeshToonMaterial({ color: 0xf472b6, gradientMap: toonGradient() });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+
   const torso = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 12), paint);
   torso.scale.set(1.05, 1.0, 0.85);
   torso.position.set(0, 0.92, -0.18);
   driverGroup.add(torso);
 
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 16), whiteMat);
-  helmet.position.set(0, 1.48, -0.15);
-  helmet.castShadow = true;
-  driverGroup.add(helmet);
+  if (character === 'helmet') {
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 16), whiteMat);
+    helmet.position.set(0, 1.48, -0.15);
+    helmet.castShadow = true;
+    driverGroup.add(helmet);
 
-  // 헬멧 위 귀여운 컬러 줄무늬 & 고글 바이저
-  const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.41, 0.055, 8, 20, Math.PI * 0.9), paint);
-  stripe.rotation.y = Math.PI / 2;
-  stripe.position.set(0, 1.48, -0.15);
-  driverGroup.add(stripe);
+    const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.41, 0.055, 8, 20, Math.PI * 0.9), paint);
+    stripe.rotation.y = Math.PI / 2;
+    stripe.position.set(0, 1.48, -0.15);
+    driverGroup.add(stripe);
 
-  const visor = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.41, 0.41, 0.18, 18, 1, true, -0.8, 1.6),
-    new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: toonGradient() })
-  );
-  visor.position.set(0, 1.47, -0.12);
-  driverGroup.add(visor);
-
-  // 고글 반짝임 하이라이트
-  const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const glint = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), glintMat);
-  glint.position.set(0.14, 1.51, 0.27);
-  driverGroup.add(glint);
-
-  // 캐릭터 커스터마이징 파츠 (bunny / crown / angel)
-  if (character === 'bunny') {
-    for (const side of [-1, 1]) {
-      const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.36, 6, 10), whiteMat);
-      ear.position.set(side * 0.19, 2.02, -0.15);
-      ear.rotation.z = -side * 0.14;
-      driverGroup.add(ear);
-      const innerEar = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.05, 0.24, 4, 8),
-        new THREE.MeshToonMaterial({ color: 0xf472b6, gradientMap: toonGradient() })
-      );
-      innerEar.position.set(side * 0.19, 2.02, -0.09);
-      innerEar.rotation.z = -side * 0.14;
-      driverGroup.add(innerEar);
-    }
-  } else if (character === 'crown') {
-    const crownBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.18, 8), goldMat);
-    crownBase.position.set(0, 1.96, -0.15);
-    driverGroup.add(crownBase);
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2;
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 6), goldMat);
-      tip.position.set(Math.cos(a) * 0.18, 2.1, -0.15 + Math.sin(a) * 0.18);
-      driverGroup.add(tip);
-    }
-  } else if (character === 'angel') {
-    const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.28, 0.045, 10, 24),
-      new THREE.MeshBasicMaterial({ color: 0xfef08a })
+    const visor = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.41, 0.41, 0.18, 18, 1, true, -0.8, 1.6),
+      new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: toonGradient() })
     );
-    halo.rotation.x = Math.PI / 2;
-    halo.position.set(0, 2.08, -0.15);
-    driverGroup.add(halo);
-  } else if (character === 'cat') {
+    visor.position.set(0, 1.47, -0.12);
+    driverGroup.add(visor);
+
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    glint.position.set(0.14, 1.51, 0.27);
+    driverGroup.add(glint);
+  } else {
+    // 귀여운 얼굴 + 반짝이는 눈 + 볼터치
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.39, 20, 16), skinMat);
+    head.position.set(0, 1.47, -0.15);
+    head.castShadow = true;
+    driverGroup.add(head);
+
     for (const side of [-1, 1]) {
-      const catEar = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.28, 4), paint);
-      catEar.position.set(side * 0.24, 1.94, -0.15);
-      catEar.rotation.z = -side * 0.22;
-      catEar.rotation.y = Math.PI / 4;
-      driverGroup.add(catEar);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), eyeMat);
+      eye.position.set(side * 0.14, 1.5, 0.21);
+      driverGroup.add(eye);
+      const blush = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), pinkMat);
+      blush.scale.set(1.2, 0.7, 0.4);
+      blush.position.set(side * 0.22, 1.42, 0.19);
+      driverGroup.add(blush);
+    }
+
+    if (character === 'bunny') {
+      const hood = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), whiteMat);
+      hood.position.set(0, 1.49, -0.17);
+      hood.rotation.x = -0.22;
+      driverGroup.add(hood);
+      for (const side of [-1, 1]) {
+        const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.4, 6, 10), whiteMat);
+        ear.position.set(side * 0.19, 2.04, -0.17);
+        ear.rotation.z = -side * 0.16;
+        driverGroup.add(ear);
+        const innerEar = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.26, 4, 8), pinkMat);
+        innerEar.position.set(side * 0.19, 2.04, -0.11);
+        innerEar.rotation.z = -side * 0.16;
+        driverGroup.add(innerEar);
+      }
+    } else if (character === 'crown') {
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.41, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), new THREE.MeshToonMaterial({ color: 0x78350f, gradientMap: toonGradient() }));
+      hair.position.set(0, 1.5, -0.17);
+      driverGroup.add(hair);
+      const crownBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.18, 8), goldMat);
+      crownBase.position.set(0, 1.94, -0.15);
+      driverGroup.add(crownBase);
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 6), goldMat);
+        tip.position.set(Math.cos(a) * 0.18, 2.1, -0.15 + Math.sin(a) * 0.18);
+        driverGroup.add(tip);
+      }
+      const cape = new THREE.Mesh(new RoundedBoxGeometry(0.75, 0.65, 0.08, 3, 0.03), new THREE.MeshToonMaterial({ color: 0xe11d48, gradientMap: toonGradient() }));
+      cape.position.set(0, 0.96, -0.58);
+      cape.rotation.x = 0.25;
+      driverGroup.add(cape);
+    } else if (character === 'angel') {
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.41, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), new THREE.MeshToonMaterial({ color: 0xfde68a, gradientMap: toonGradient() }));
+      hair.position.set(0, 1.5, -0.17);
+      driverGroup.add(hair);
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.05, 10, 24), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      halo.rotation.x = Math.PI / 2;
+      halo.position.set(0, 2.08, -0.15);
+      driverGroup.add(halo);
+      for (const side of [-1, 1]) {
+        const miniWing = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.18, 0.06, 3, 0.03), whiteMat);
+        miniWing.position.set(side * 0.44, 1.08, -0.45);
+        miniWing.rotation.z = side * 0.3;
+        driverGroup.add(miniWing);
+      }
+    } else if (character === 'cat') {
+      const hood = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.6), paint);
+      hood.position.set(0, 1.49, -0.17);
+      driverGroup.add(hood);
+      for (const side of [-1, 1]) {
+        const catEar = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.3, 4), paint);
+        catEar.position.set(side * 0.24, 1.94, -0.15);
+        catEar.rotation.z = -side * 0.24;
+        catEar.rotation.y = Math.PI / 4;
+        driverGroup.add(catEar);
+      }
+      const bell = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), goldMat);
+      bell.position.set(0, 1.14, 0.18);
+      driverGroup.add(bell);
     }
   }
 
   visuals.add(driverGroup);
 
-  // 악세사리 커스터마이징 (wing / flag / halo / antenna)
+  // 악세사리 커스터마이징 (wing / flag / halo / antenna) — 입체감 강화
   if (accessory === 'wing') {
     for (const side of [-1, 1]) {
-      const wingBlade = new THREE.Mesh(new RoundedBoxGeometry(0.85, 0.09, 0.48, 3, 0.04), whiteMat);
-      wingBlade.position.set(side * 1.32, 0.84, -0.82);
-      wingBlade.rotation.z = side * 0.28;
-      wingBlade.rotation.y = -side * 0.2;
-      visuals.add(wingBlade);
+      for (let tier = 0; tier < 3; tier++) {
+        const blade = new THREE.Mesh(new RoundedBoxGeometry(0.95 - tier * 0.18, 0.08, 0.34, 3, 0.04), tier === 1 ? goldMat : whiteMat);
+        blade.position.set(side * (1.28 - tier * 0.12), 0.96 - tier * 0.16, -0.82 - tier * 0.1);
+        blade.rotation.z = side * (0.32 - tier * 0.12);
+        blade.rotation.y = -side * 0.22;
+        visuals.add(blade);
+      }
     }
   } else if (accessory === 'flag') {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 1.45, 8), whiteMat);
-    pole.position.set(-0.76, 1.35, -1.52);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 1.55, 8), whiteMat);
+    pole.position.set(-0.76, 1.4, -1.52);
     visuals.add(pole);
-    const flagMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.62, 0.38, 0.04),
-      new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: toonGradient() })
-    );
-    flagMesh.position.set(-0.46, 1.88, -1.52);
+    const flagMesh = new THREE.Mesh(new RoundedBoxGeometry(0.72, 0.44, 0.05, 2, 0.02), new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: toonGradient() }));
+    flagMesh.position.set(-0.4, 1.96, -1.52);
     visuals.add(flagMesh);
+    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.3, 0.07), whiteMat);
+    crossV.position.set(-0.4, 1.96, -1.52);
+    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.07), whiteMat);
+    crossH.position.set(-0.4, 2.0, -1.52);
+    visuals.add(crossV, crossH);
   } else if (accessory === 'halo') {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.06, 10, 24), goldMat);
-    ring.position.set(0, 1.15, -1.65);
-    visuals.add(ring);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.065, 10, 24), goldMat);
+    ring.position.set(0, 1.2, -1.68);
+    const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.045, 8, 20), new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: toonGradient() }));
+    innerRing.position.set(0, 1.2, -1.68);
+    visuals.add(ring, innerRing);
   } else if (accessory === 'antenna') {
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.1, 8), whiteMat);
-    rod.position.set(0.68, 1.25, -1.45);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 1.15, 8), whiteMat);
+    rod.position.set(0.68, 1.28, -1.45);
     visuals.add(rod);
-    const starBall = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), goldMat);
-    starBall.position.set(0.68, 1.84, -1.45);
+    const starBall = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), goldMat);
+    starBall.position.set(0.68, 1.9, -1.45);
     visuals.add(starBall);
+    const starRing = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.035, 8, 18), whiteMat);
+    starRing.rotation.x = Math.PI / 3;
+    starRing.position.set(0.68, 1.9, -1.45);
+    visuals.add(starRing);
   }
 
   // 1인칭 전환 시 가릴 상단 캐빈/드라이버 참조
@@ -628,7 +721,7 @@ export class Car {
 
     // ── 트랙 이탈 방지 (양옆 펜스 바로 안쪽에서 부드러운 슬라이딩 가이드) ──
     const inSplit = this.track.isSplitAt?.(this.progress);
-    const guideLimit = inSplit ? CONFIG.railOffset + 3.0 : CONFIG.railOffset - 1.25;
+    const guideLimit = inSplit ? CONFIG.railOffset + 5.0 : CONFIG.railOffset - 1.25;
     if (Math.abs(this.lateral) > guideLimit) {
       const sign = Math.sign(this.lateral);
       const center = this.track.sampleAt(this.progress);
@@ -645,11 +738,11 @@ export class Car {
     }
 
     // 갈림길 중앙 분리대 충돌 방지 (가운데 화단으로 들어가지 않게 좌/우 갈래로 자연스럽게 유도)
-    if (inSplit && Math.abs(this.lateral) < 2.35) {
+    if (inSplit && Math.abs(this.lateral) < 4.3) {
       const sign = this.lateral >= 0 ? 1 : -1;
       const center = this.track.sampleAt(this.progress);
-      this.position.copy(center.p).addScaledVector(center.l, sign * 2.35);
-      this.lateral = sign * 2.35;
+      this.position.copy(center.p).addScaledVector(center.l, sign * 4.3);
+      this.lateral = sign * 4.3;
     }
 
     this.offroad = false;
