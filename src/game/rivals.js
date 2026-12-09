@@ -8,9 +8,9 @@ import { createCarModel } from './car.js';
 import { CONFIG } from '../config/gameConfig.js';
 
 const RIVAL_SETUP = [
-  { name: '루가', color: 0xffb347, accent: 0xffe0a3, lane: 3.4, speed: 41.5, offset: -0.004 },
-  { name: '마가', color: 0xff3ea5, accent: 0xffc2e4, lane: -1.2, speed: 42.6, offset: -0.009 },
-  { name: '디모데', color: 0x8f7bff, accent: 0xd6ccff, lane: 1.6, speed: 40.4, offset: -0.014 },
+  { name: '루가', color: 0xffb347, accent: 0xffe0a3, lane: 3.4, speed: 39.5, accuracy: 0.72, offset: -0.004 },
+  { name: '마가', color: 0xff3ea5, accent: 0xffc2e4, lane: -1.2, speed: 40.5, accuracy: 0.78, offset: -0.009 },
+  { name: '디모데', color: 0x8f7bff, accent: 0xd6ccff, lane: 1.6, speed: 38.5, accuracy: 0.65, offset: -0.014 },
 ];
 
 class Rival {
@@ -22,6 +22,7 @@ class Rival {
     this.lane = setup.lane;
     this.baseSpeed = setup.speed;
     this.speed = setup.speed;
+    this.accuracyRate = setup.accuracy ?? 0.7;
     this.phase = Math.random() * Math.PI * 2;
     this.index = index;
 
@@ -42,11 +43,27 @@ class Rival {
     this.finished = false;
     this.finishTime = null;
     this._spin = 0;
+    this.stopTimer = 0;
+    this.boostTimer = 0;
+    this.quizPending = false;
+    this.quizRespondIn = 0;
+    this.quizAsked = 0;
+    this.quizCorrect = 0;
     this.place(0);
   }
 
   get raceDistance() {
     return this.lap + this.progress;
+  }
+
+  get accuracy() {
+    return this.quizAsked > 0 ? Math.round((this.quizCorrect / this.quizAsked) * 100) : null;
+  }
+
+  triggerQuiz() {
+    if (this.finished) return;
+    this.quizPending = true;
+    this.quizRespondIn = 2.0 + Math.random() * 4.5;
   }
 
   reset() {
@@ -55,6 +72,13 @@ class Rival {
     this.speed = this.baseSpeed;
     this.finished = false;
     this.finishTime = null;
+    this.stopTimer = 0;
+    this.boostTimer = 0;
+    this.quizPending = false;
+    this.quizRespondIn = 0;
+    this.quizAsked = 0;
+    this.quizCorrect = 0;
+    if (this.flame) this.flame.visible = false;
     this.place(0);
   }
 
@@ -64,17 +88,56 @@ class Rival {
     this.place(0);
   }
 
-  update(dt, t, playerDistance) {
+  update(dt, t, playerDistance, onQuizResult) {
+    if (this.quizPending && !this.finished) {
+      this.quizRespondIn -= dt;
+      if (this.quizRespondIn <= 0) {
+        this.quizPending = false;
+        this.quizAsked += 1;
+        const ok = Math.random() < this.accuracyRate;
+        if (ok) {
+          this.quizCorrect += 1;
+          this.boostTimer = 1.5;
+        } else {
+          this.stopTimer = CONFIG.quizStopTime;
+          this.boostTimer = 0;
+        }
+        onQuizResult?.(this, ok);
+      }
+    }
+
+    if (this.stopTimer > 0) this.stopTimer = Math.max(0, this.stopTimer - dt);
+    if (this.boostTimer > 0) this.boostTimer = Math.max(0, this.boostTimer - dt);
+
     if (this.finished) {
       this.speed *= 0.985;
+      if (this.flame) this.flame.visible = false;
+    } else if (this.stopTimer > 0) {
+      this.speed = Math.max(0, this.speed - 38 * dt);
+      if (this.flame) this.flame.visible = false;
     } else {
-      // 러버밴딩: 너무 벌어지면 살짝 따라붙고, 앞서면 조금 늦춘다
+      // 러버밴딩: 플레이어보다 빠르지 않게 유지하되 너무 처지지 않게만 보정
       const gap = this.raceDistance - playerDistance;
       let factor = 1;
-      if (gap < -0.06) factor = 1.09;
-      else if (gap > 0.05) factor = 0.95;
+      if (gap < -0.08) factor = 1.04;
+      else if (gap > 0.04) factor = 0.88;
+      if (this.boostTimer > 0) factor *= 1.18;
       const target = this.baseSpeed * factor;
-      this.speed += (target - this.speed) * Math.min(1, dt * 1.5);
+      this.speed += (target - this.speed) * Math.min(1, dt * 1.8);
+      if (this.flame) {
+        this.flame.visible = this.boostTimer > 0;
+        if (this.flame.visible) {
+          const pulse = 0.85 + Math.sin(t * 36 + this.phase) * 0.25;
+          this.flame.scale.set(1, 1, pulse);
+        }
+      }
+    }
+
+    if (this.brakeLights) {
+      const braking = this.stopTimer > 0;
+      for (const bl of this.brakeLights) {
+        if (bl.material) bl.material.emissiveIntensity = braking ? 3.5 : 0.8;
+      }
     }
 
     const prev = this.progress;
@@ -114,8 +177,9 @@ class Rival {
 }
 
 export class RivalPack {
-  constructor({ scene, track }) {
+  constructor({ scene, track, onQuizResult = null }) {
     this.track = track;
+    this.onQuizResult = onQuizResult;
     this.rivals = RIVAL_SETUP.map((setup, i) => new Rival({ scene, track, setup, index: i }));
     this.t = 0;
   }
@@ -125,9 +189,13 @@ export class RivalPack {
     this.rivals.forEach((r) => r.reset());
   }
 
+  triggerQuiz() {
+    for (const r of this.rivals) r.triggerQuiz();
+  }
+
   update(dt, playerDistance) {
     this.t += dt;
-    for (const r of this.rivals) r.update(dt, this.t, playerDistance);
+    for (const r of this.rivals) r.update(dt, this.t, playerDistance, this.onQuizResult);
   }
 
   /** 바로 앞에 있는(가장 근접한) 라이벌 */

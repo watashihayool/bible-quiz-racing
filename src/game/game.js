@@ -57,7 +57,18 @@ export class Game {
       isPlayer: true,
       name: '전하율',
     });
-    this.rivals = new RivalPack({ scene: this.scene, track: this.track });
+    this.rivals = new RivalPack({
+      scene: this.scene,
+      track: this.track,
+      onQuizResult: (rival, correct) => {
+        if (correct) {
+          this.hud?.pushEvent(`${rival.name} 퀴즈 정답! (짧은 부스트)`);
+        } else {
+          this.effects?.explosion(rival.group.position);
+          this.hud?.pushEvent(`${rival.name} 오답! (${CONFIG.quizStopTime}초 정지)`);
+        }
+      },
+    });
     this.pickups = new PickupField({ scene: this.scene, track: this.track, effects: this.effects });
 
     this.audio = new GameAudio();
@@ -237,6 +248,7 @@ export class Game {
       this.hud.setQuizSlot('폭탄 퀴즈! 10초 안에 정답', 1, true);
       this.hud.pushEvent('폭탄 퀴즈 — 숫자 1~4로 정답 제출');
       this.audio.countdown(true);
+      this.rivals.triggerQuiz();
     } else if (e.type === 'resolve') {
       this.hud.resolveQuiz(e);
       this.hud.setQuizSlot(e.correct ? '정답!' : '오답 — 폭발!', 0, !e.correct);
@@ -433,7 +445,7 @@ export class Game {
         finished: r.lap >= CONFIG.laps,
         time: r.finishTime || null,
         distance: r.raceDistance,
-        accuracy: null,
+        accuracy: r.accuracy,
       })),
     ];
     entries.sort((a, b) => {
