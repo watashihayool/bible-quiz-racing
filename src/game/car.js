@@ -8,33 +8,22 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { CONFIG, PALETTE } from '../config/gameConfig.js';
-import { glowTexture } from './textures.js';
+import { glowTexture, toonGradient } from './textures.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const WHEEL_R = 0.42;
 
 function paintMaterial(color) {
-  return new THREE.MeshPhysicalMaterial({
+  return new THREE.MeshToonMaterial({
     color,
-    metalness: 0.45,
-    roughness: 0.3,
-    clearcoat: 1,
-    clearcoatRoughness: 0.08,
-    envMapIntensity: 1.15,
+    gradientMap: toonGradient(),
   });
 }
 
-const carbonMat = new THREE.MeshStandardMaterial({ color: 0x0b0e15, metalness: 0.72, roughness: 0.42 });
-const tireMat = new THREE.MeshStandardMaterial({ color: 0x0a0b0e, roughness: 0.92, metalness: 0.05 });
-const rimMat = new THREE.MeshStandardMaterial({ color: 0xeef4ff, metalness: 1, roughness: 0.28, envMapIntensity: 2.6 });
-const glassMat = new THREE.MeshPhysicalMaterial({
-  color: 0x16304a,
-  metalness: 0.7,
-  roughness: 0.06,
-  clearcoat: 1,
-  clearcoatRoughness: 0.04,
-  envMapIntensity: 3.0,
-});
+const carbonMat = new THREE.MeshToonMaterial({ color: 0x334155, gradientMap: toonGradient() });
+const tireMat = new THREE.MeshToonMaterial({ color: 0x1e293b, gradientMap: toonGradient() });
+const rimMat = new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap: toonGradient() });
+const glassMat = new THREE.MeshToonMaterial({ color: 0xbae6fd, gradientMap: toonGradient() });
 
 /** 측면 실루엣을 깎아 만든 차체 */
 function bodyGeometry() {
@@ -299,6 +288,8 @@ export function createCarModel({
       wheels.push(w);
     }
   }
+  // 통통하고 귀여운 카트 비율
+  visuals.scale.set(1.08, 1.16, 0.9);
 
   // 언더글로우
   const underglow = new THREE.Mesh(
@@ -428,6 +419,7 @@ export class Car {
     this.autoTimer = 0;
     this.offroad = false;
     this.accelVisual = 0;
+    this._wallRoll = 0;
     this.crashed = false;
     this.finished = false;
 
@@ -450,6 +442,7 @@ export class Car {
     this.boostMultiplier = 1;
     this.autoTimer = 0;
     this.offroad = false;
+    this._wallRoll = 0;
     this.finished = false;
     this.group.visible = true;
     this._placeVisual(0);
@@ -572,21 +565,34 @@ export class Car {
     if (dp < -0.5) this.lap += 1;
     else if (dp > 0.5) this.lap -= 1;
 
-    // ── 가드레일 충돌 ────────────────────────────────────────
-    const maxLat = CONFIG.railOffset - 1.1;
+    // ── 카트 스타일 담장(펜스) 물리 충돌 반사 ─────────────────
+    const maxLat = CONFIG.railOffset - 1.15;
     if (Math.abs(this.lateral) > maxLat) {
       const sign = Math.sign(this.lateral);
       const center = this.track.sampleAt(this.progress);
       this.position.copy(center.p).addScaledVector(center.l, sign * maxLat);
-      this.speed *= CONFIG.wallBounce;
+
+      const fwd = this.forward;
+      const vx = fwd.x * this.speed;
+      const vz = fwd.z * this.speed;
+      const vt = vx * center.t.x + vz * center.t.z;
+      const vl = vx * center.l.x + vz * center.l.z;
+
+      if (sign * vl > 0) {
+        const bounceVl = -vl * 0.65 - sign * 3.8;
+        const keepVt = Math.max(vt * 0.88, 10);
+        const nx = center.t.x * keepVt + center.l.x * bounceVl;
+        const nz = center.t.z * keepVt + center.l.z * bounceVl;
+        this.yaw = Math.atan2(nx, nz);
+        this.speed = Math.hypot(nx, nz) * 0.92;
+        this._wallRoll = -sign * 0.18;
+        if (this.isPlayer) this.onWallHit?.();
+      }
       this.lateral = sign * maxLat;
-      if (this.isPlayer) this.onWallHit?.();
     }
 
-    // ── 오프트랙 판정 ────────────────────────────────────────
-    const wasOffroad = this.offroad;
-    this.offroad = Math.abs(this.lateral) > this.track.halfWidth + CONFIG.curbWidth * 0.4;
-    if (this.offroad && !wasOffroad && this.isPlayer) this.onOffroad?.();
+    this.offroad = false;
+    this._wallRoll *= Math.pow(0.02, dt);
 
     this._placeVisual(dt);
 
@@ -605,7 +611,7 @@ export class Car {
     this.group.rotation.y = this.yaw;
 
     const speedRatio = Math.min(this.speed / CONFIG.cruiseSpeed, 1.5);
-    const roll = this.steerSmooth * speedRatio * 0.085;
+    const roll = this.steerSmooth * speedRatio * 0.085 + (this._wallRoll || 0);
     const pitch = THREE.MathUtils.clamp(-this.accelVisual * 0.004, -0.045, 0.045) + (this.isBoosting ? 0.012 : 0);
     this.group.rotation.z = roll;
     this.group.rotation.x = pitch;

@@ -23,69 +23,45 @@ function finish(c, { srgb = true, repeat = [1, 1], aniso = 8 } = {}) {
   return tex;
 }
 
-/** 아스팔트: 거친 입자 + 미세 균열 + 젖은 듯한 얼룩 */
+let _toonGrad = null;
+/** 귀여운 카툰 셀 셰이딩용 3단 그라데이션 맵 */
+export function toonGradient() {
+  if (_toonGrad) return _toonGrad;
+  const data = new Uint8Array([155, 210, 255]);
+  const tex = new THREE.DataTexture(data, 3, 1, THREE.RedFormat);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  _toonGrad = tex;
+  return tex;
+}
+
+/** 카툰 트랙 도로: 깔끔하고 밝은 파스텔 슬레이트 */
 export function asphaltTexture() {
   const c = canvas(512, 512);
   const g = c.getContext('2d');
-  g.fillStyle = '#3b4049';
+  g.fillStyle = '#5e6a7e';
   g.fillRect(0, 0, 512, 512);
 
-  // 입자 노이즈
-  for (let i = 0; i < 14000; i++) {
-    const v = 34 + Math.random() * 60;
-    g.fillStyle = `rgba(${v},${v + 2},${v + 6},${0.25 + Math.random() * 0.4})`;
-    const s = Math.random() * 1.8 + 0.4;
+  // 부드러운 카툰 점박이 질감만 살짝
+  for (let i = 0; i < 1800; i++) {
+    const light = Math.random() > 0.5;
+    g.fillStyle = light ? 'rgba(255,255,255,0.045)' : 'rgba(30,40,60,0.05)';
+    const s = 2 + Math.random() * 2.5;
     g.fillRect(Math.random() * 512, Math.random() * 512, s, s);
-  }
-  // 큰 얼룩(젖은 아스팔트)
-  for (let i = 0; i < 26; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    const r = 20 + Math.random() * 90;
-    const grd = g.createRadialGradient(x, y, 0, x, y, r);
-    grd.addColorStop(0, 'rgba(12,14,20,0.32)');
-    grd.addColorStop(1, 'rgba(12,14,20,0)');
-    g.fillStyle = grd;
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.fill();
-  }
-  // 균열
-  g.strokeStyle = 'rgba(8,10,14,0.5)';
-  for (let i = 0; i < 12; i++) {
-    g.lineWidth = 0.6 + Math.random();
-    g.beginPath();
-    let x = Math.random() * 512;
-    let y = Math.random() * 512;
-    g.moveTo(x, y);
-    for (let j = 0; j < 6; j++) {
-      x += (Math.random() - 0.5) * 40;
-      y += (Math.random() - 0.5) * 40;
-      g.lineTo(x, y);
-    }
-    g.stroke();
-  }
-  // 차선 마모 흔적
-  g.fillStyle = 'rgba(190,200,220,0.02)';
-  for (let i = 0; i < 40; i++) {
-    g.fillRect(Math.random() * 512, 0, 4 + Math.random() * 26, 512);
   }
   return finish(c, { repeat: [1, 90] });
 }
 
-/** 연석: 빨강/흰색 블록 (길이 방향 반복) */
+/** 연석: 상쾌한 하늘색/하얀색 블록 (길이 방향 반복) */
 export function curbTexture() {
   const c = canvas(64, 64);
   const g = c.getContext('2d');
-  g.fillStyle = '#e9edf5';
+  g.fillStyle = '#ffffff';
   g.fillRect(0, 0, 64, 64);
-  g.fillStyle = '#d9354b';
+  g.fillStyle = '#48bdf8';
   g.fillRect(0, 0, 32, 64);
-  // 그런지
-  for (let i = 0; i < 900; i++) {
-    g.fillStyle = `rgba(20,20,26,${Math.random() * 0.22})`;
-    g.fillRect(Math.random() * 64, Math.random() * 64, 2, 2);
-  }
   return finish(c, { repeat: [1, 220] });
 }
 
@@ -107,40 +83,35 @@ export function bannerTexture() {
   const c = canvas(1024, 160);
   const g = c.getContext('2d');
   const grd = g.createLinearGradient(0, 0, 1024, 160);
-  grd.addColorStop(0, '#0b1224');
-  grd.addColorStop(0.5, '#101a34');
-  grd.addColorStop(1, '#150b26');
+  grd.addColorStop(0, '#38bdf8');
+  grd.addColorStop(0.5, '#60a5fa');
+  grd.addColorStop(1, '#fbbf24');
   g.fillStyle = grd;
   g.fillRect(0, 0, 1024, 160);
 
-  // 네온 보더
-  g.strokeStyle = '#3ef2ff';
-  g.lineWidth = 6;
+  // 따뜻한 크림색 테두리
+  g.strokeStyle = '#fffbeb';
+  g.lineWidth = 8;
   g.strokeRect(10, 10, 1004, 140);
-  g.strokeStyle = 'rgba(255,62,165,0.85)';
-  g.lineWidth = 2;
-  g.strokeRect(24, 24, 976, 112);
 
-  // 체커 장식
-  for (let i = 0; i < 10; i++) {
-    for (let j = 0; j < 2; j++) {
-      g.fillStyle = (i + j) % 2 ? 'rgba(255,255,255,0.85)' : 'rgba(10,12,20,0.9)';
-      g.fillRect(34 + i * 18, 40 + j * 18, 18, 18);
-      g.fillRect(1024 - 214 + i * 18, 40 + j * 18, 18, 18);
-    }
+  // 양옆 금빛 십자가 아이콘
+  for (const cx of [100, 924]) {
+    g.fillStyle = '#fffbeb';
+    g.fillRect(cx - 8, 34, 16, 92);
+    g.fillRect(cx - 28, 56, 56, 16);
   }
 
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = '900 64px "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
-  g.shadowColor = 'rgba(62,242,255,0.9)';
-  g.shadowBlur = 26;
-  g.fillStyle = '#f2fbff';
-  g.fillText('성경 퀴즈 레이싱', 512, 72);
-  g.shadowBlur = 0;
-  g.font = '600 22px "Pretendard", "Malgun Gothic", sans-serif';
-  g.fillStyle = 'rgba(62,242,255,0.92)';
-  g.fillText('BIBLE QUIZ RACING  ·  NIGHT CIRCUIT', 512, 122);
+  g.font = '900 58px "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
+  g.fillStyle = '#1e293b';
+  g.fillText('☀️ 성경 퀴즈 레이싱', 512, 68);
+  g.fillStyle = '#ffffff';
+  g.fillText('☀️ 성경 퀴즈 레이싱', 512, 64);
+
+  g.font = '700 22px "Pretendard", "Malgun Gothic", sans-serif';
+  g.fillStyle = '#fef3c7';
+  g.fillText('BIBLE QUIZ RACING  ·  MORNING GRACE CIRCUIT', 512, 118);
 
   return finish(c, { repeat: [1, 1] });
 }
@@ -188,12 +159,10 @@ export function arrowTexture() {
   const c = canvas(256, 256);
   const g = c.getContext('2d');
   g.clearRect(0, 0, 256, 256);
-  g.strokeStyle = 'rgba(62,242,255,0.9)';
-  g.lineWidth = 16;
+  g.strokeStyle = 'rgba(255, 243, 176, 0.92)';
+  g.lineWidth = 20;
   g.lineCap = 'round';
   g.lineJoin = 'round';
-  g.shadowColor = 'rgba(62,242,255,0.9)';
-  g.shadowBlur = 18;
   g.beginPath();
   g.moveTo(128, 216);
   g.lineTo(128, 90);
@@ -237,39 +206,18 @@ export function smokeTexture() {
   return finish(c, { repeat: [1, 1] });
 }
 
-/** 야간 도시 환경맵(반사용 equirectangular) */
-export function nightEnvTexture() {
+/** 상쾌한 아침 하늘 환경맵(반사용 equirectangular) */
+export function morningEnvTexture() {
   const c = canvas(1024, 512);
   const g = c.getContext('2d');
   const grd = g.createLinearGradient(0, 0, 0, 512);
-  grd.addColorStop(0, '#05070f');
-  grd.addColorStop(0.42, '#0a1230');
-  grd.addColorStop(0.55, '#1b1040');
-  grd.addColorStop(0.62, '#2a1350');
-  grd.addColorStop(0.66, '#0a1024');
-  grd.addColorStop(1, '#05070d');
+  grd.addColorStop(0, '#4da8ff');
+  grd.addColorStop(0.42, '#9ee0ff');
+  grd.addColorStop(0.56, '#fff4d2');
+  grd.addColorStop(0.64, '#8ce076');
+  grd.addColorStop(1, '#58b84c');
   g.fillStyle = grd;
   g.fillRect(0, 0, 1024, 512);
-
-  // 지평선 네온
-  for (let i = 0; i < 26; i++) {
-    const x = Math.random() * 1024;
-    const y = 300 + Math.random() * 30;
-    const r = 30 + Math.random() * 120;
-    const col = Math.random() > 0.5 ? '255,62,165' : '62,242,255';
-    const rg = g.createRadialGradient(x, y, 0, x, y, r);
-    rg.addColorStop(0, `rgba(${col},${0.10 + Math.random() * 0.22})`);
-    rg.addColorStop(1, `rgba(${col},0)`);
-    g.fillStyle = rg;
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.fill();
-  }
-  // 별
-  for (let i = 0; i < 500; i++) {
-    g.fillStyle = `rgba(255,255,255,${Math.random() * 0.5})`;
-    g.fillRect(Math.random() * 1024, Math.random() * 260, 1.2, 1.2);
-  }
 
   const tex = new THREE.CanvasTexture(c);
   tex.mapping = THREE.EquirectangularReflectionMapping;
@@ -277,3 +225,5 @@ export function nightEnvTexture() {
   tex.needsUpdate = true;
   return tex;
 }
+
+export const nightEnvTexture = morningEnvTexture;

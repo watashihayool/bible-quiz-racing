@@ -1,15 +1,14 @@
 /**
- * game/scene.js — 렌더러·카메라·조명·하늘·후처리(블룸)
- * "고품질" 인상의 절반은 여기서 나온다: ACES 톤매핑, 야간 안개,
- * 네온 블룸, 달빛 그림자(차량 추종), 반사용 환경맵.
+ * game/scene.js — 렌더러·카메라·아침 조명·하늘·구름·후처리
+ * 상쾌한 아침 햇살과 몽글몽글한 구름이 있는 귀여운 카트 레이싱 무대.
  */
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CONFIG, PALETTE } from '../config/gameConfig.js';
-import { nightEnvTexture, glowTexture } from './textures.js';
+import { CONFIG } from '../config/gameConfig.js';
+import { morningEnvTexture, glowTexture, toonGradient } from './textures.js';
 
 export class SceneRig {
   constructor(canvas, { low = false } = {}) {
@@ -25,14 +24,14 @@ export class SceneRig {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.2;
+    this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = !low;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    // ── 씬 ────────────────────────────────────────────────
+    // ── 씬 (상쾌한 아침 하늘) ───────────────────────────────
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x05070f);
-    this.scene.fog = new THREE.FogExp2(0x0a1024, 0.00145);
+    this.scene.background = new THREE.Color(0x9be0ff);
+    this.scene.fog = new THREE.FogExp2(0xd6f2ff, CONFIG.fogDensity);
 
     // ── 카메라 ────────────────────────────────────────────
     this.camera = new THREE.PerspectiveCamera(74, window.innerWidth / window.innerHeight, 0.1, 4200);
@@ -40,6 +39,7 @@ export class SceneRig {
 
     this._buildEnvironment();
     this._buildSky();
+    this._buildClouds();
     this._buildLights();
     if (!low) this._buildPost();
   }
@@ -47,26 +47,25 @@ export class SceneRig {
   _buildEnvironment() {
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     pmrem.compileEquirectangularShader();
-    const tex = nightEnvTexture();
+    const tex = morningEnvTexture();
     this.envMap = pmrem.fromEquirectangular(tex).texture;
     this.scene.environment = this.envMap;
-    this.scene.environmentIntensity = 0.9;
+    this.scene.environmentIntensity = 0.75;
     tex.dispose();
     pmrem.dispose();
   }
 
   _buildSky() {
-    // 그라데이션 하늘 돔
+    // 맑은 아침 하늘 그라데이션 돔
     const geo = new THREE.SphereGeometry(2600, 32, 24);
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
       uniforms: {
-        top: { value: new THREE.Color(0x03040a) },
-        mid: { value: new THREE.Color(0x0c1130) },
-        horizon: { value: new THREE.Color(0x2a1150) },
-        glow: { value: new THREE.Color(0x3ef2ff) },
+        top: { value: new THREE.Color(0x3f9fff) },
+        mid: { value: new THREE.Color(0x98dcff) },
+        horizon: { value: new THREE.Color(0xfff1c9) },
       },
       vertexShader: /* glsl */ `
         varying vec3 vWorld;
@@ -80,20 +79,14 @@ export class SceneRig {
         uniform vec3 top;
         uniform vec3 mid;
         uniform vec3 horizon;
-        uniform vec3 glow;
         varying vec3 vWorld;
         void main() {
           float h = normalize(vWorld).y;
-          float t = clamp(h * 1.4, 0.0, 1.0);
+          float t = clamp(h * 1.35, 0.0, 1.0);
           vec3 col = mix(mid, top, smoothstep(0.0, 0.85, t));
-          float band = exp(-pow((h - 0.015) * 9.0, 2.0));
-          col = mix(col, horizon, band * 0.85);
-          // 지평선 근처 시안 네온
-          float horizonLine = exp(-pow(h * 26.0, 2.0));
-          col += glow * horizonLine * 0.12;
-          // 미세 그라데이션 노이즈
-          float dither = fract(sin(dot(vWorld.xz, vec2(12.9898, 78.233))) * 43758.5453) * 0.012;
-          gl_FragColor = vec4(col + dither, 1.0);
+          float band = exp(-pow(max(h, 0.0) * 5.2, 2.0));
+          col = mix(col, horizon, band * 0.88);
+          gl_FragColor = vec4(col, 1.0);
         }
       `,
     });
@@ -101,116 +94,95 @@ export class SceneRig {
     sky.frustumCulled = false;
     this.scene.add(sky);
 
-    // 별
-    const starCount = 1600;
-    const positions = new Float32Array(starCount * 3);
-    for (let i = 0; i < starCount; i++) {
-      const r = 1800 + Math.random() * 500;
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(Math.random() * 0.92); // 위쪽 반구
-      positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      positions[i * 3 + 1] = r * Math.cos(phi) + 120;
-      positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-    }
-    const starGeo = new THREE.BufferGeometry();
-    starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const starMat = new THREE.PointsMaterial({
-      color: 0xcfe4ff,
-      size: 2.2,
-      sizeAttenuation: true,
-      transparent: true,
-      opacity: 0.85,
-      depthWrite: false,
-      fog: false,
-    });
-    this.stars = new THREE.Points(starGeo, starMat);
-    this.stars.frustumCulled = false;
-    this.scene.add(this.stars);
-
-    // 달 + 후광
-    const moon = new THREE.Mesh(
-      new THREE.SphereGeometry(46, 32, 24),
-      new THREE.MeshBasicMaterial({ color: 0xeef5ff, fog: false })
+    // 따스한 아침 태양 + 후광
+    const sun = new THREE.Mesh(
+      new THREE.SphereGeometry(56, 32, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfff8d6, fog: false })
     );
-    moon.position.set(-760, 620, -1250);
-    this.scene.add(moon);
+    sun.position.set(760, 520, -1100);
+    this.scene.add(sun);
 
     const halo = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: glowTexture(),
-        color: 0x9fc8ff,
+        color: 0xffe49e,
         transparent: true,
-        opacity: 0.32,
+        opacity: 0.55,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         fog: false,
       })
     );
-    halo.position.copy(moon.position);
-    halo.scale.setScalar(380);
+    halo.position.copy(sun.position);
+    halo.scale.setScalar(460);
     this.scene.add(halo);
 
-    // 지평선 도시 실루엣(원경)
-    this._buildFarSkyline();
+    // 원경 파스텔 초록 언덕 실루엣
+    this._buildFarHills();
   }
 
-  _buildFarSkyline() {
+  _buildFarHills() {
     const group = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({ color: 0x0a1024, fog: false });
-    const count = 90;
-    const geo = new THREE.BoxGeometry(1, 1, 1);
-    const inst = new THREE.InstancedMesh(geo, mat, count);
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + Math.random() * 0.02;
-      const r = 1150 + Math.random() * 260;
-      const h = 60 + Math.random() * 220;
-      dummy.position.set(Math.cos(a) * r, h / 2 - 20, Math.sin(a) * r);
-      dummy.scale.set(40 + Math.random() * 60, h, 40 + Math.random() * 60);
-      dummy.rotation.y = Math.random() * Math.PI;
-      dummy.updateMatrix();
-      inst.setMatrixAt(i, dummy.matrix);
-    }
-    inst.instanceMatrix.needsUpdate = true;
-    group.add(inst);
+    const grad = toonGradient();
+    const colors = [0x8ee27a, 0x76d668, 0xa2eb8d];
+    const geo = new THREE.SphereGeometry(1, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52);
 
-    // 원경 네온 점
-    const dotCount = 260;
-    const pos = new Float32Array(dotCount * 3);
-    const col = new Float32Array(dotCount * 3);
-    const c = new THREE.Color();
-    for (let i = 0; i < dotCount; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const r = 1120 + Math.random() * 220;
-      pos[i * 3] = Math.cos(a) * r;
-      pos[i * 3 + 1] = 10 + Math.random() * 160;
-      pos[i * 3 + 2] = Math.sin(a) * r;
-      c.setHex(Math.random() > 0.5 ? PALETTE.cyan : PALETTE.magenta);
-      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
+      const r = 1080 + Math.random() * 280;
+      const w = 160 + Math.random() * 140;
+      const h = 70 + Math.random() * 110;
+      const mat = new THREE.MeshToonMaterial({
+        color: colors[i % colors.length],
+        gradientMap: grad,
+        fog: true,
+      });
+      const hill = new THREE.Mesh(geo, mat);
+      hill.position.set(Math.cos(a) * r, -10, Math.sin(a) * r);
+      hill.scale.set(w, h, w * (0.75 + Math.random() * 0.4));
+      hill.rotation.y = Math.random() * Math.PI;
+      group.add(hill);
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const m = new THREE.PointsMaterial({
-      size: 9,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.7,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      fog: false,
-    });
-    group.add(new THREE.Points(g, m));
     this.scene.add(group);
   }
 
+  _buildClouds() {
+    const cloudMat = new THREE.MeshToonMaterial({
+      color: 0xffffff,
+      gradientMap: toonGradient(),
+      fog: false,
+    });
+    const puffGeo = new THREE.SphereGeometry(1, 14, 12);
+
+    for (let i = 0; i < 22; i++) {
+      const cloud = new THREE.Group();
+      const angle = (i / 22) * Math.PI * 2 + Math.random() * 0.2;
+      const dist = 360 + Math.random() * 680;
+      cloud.position.set(
+        Math.cos(angle) * dist,
+        115 + Math.random() * 130,
+        Math.sin(angle) * dist
+      );
+      const puffs = 4 + Math.floor(Math.random() * 3);
+      for (let j = 0; j < puffs; j++) {
+        const m = new THREE.Mesh(puffGeo, cloudMat);
+        const r = 14 + Math.random() * 14;
+        m.scale.set(r * 1.25, r * 0.85, r);
+        m.position.set((j - puffs / 2) * 16 + (Math.random() - 0.5) * 6, (Math.random() - 0.3) * 6, (Math.random() - 0.5) * 10);
+        cloud.add(m);
+      }
+      cloud.rotation.y = Math.random() * Math.PI * 2;
+      this.scene.add(cloud);
+    }
+  }
+
   _buildLights() {
-    // 달빛(그림자 방향)
-    this.moonLight = new THREE.DirectionalLight(0xb6cfff, 2.6);
-    this.moonLight.position.set(-90, 120, -60);
+    // 따뜻한 아침 태양광(그림자 방향)
+    this.moonLight = new THREE.DirectionalLight(0xfff3d4, 2.25);
+    this.moonLight.position.set(95, 130, -85);
     this.moonLight.castShadow = true;
     this.moonLight.shadow.mapSize.set(CONFIG.shadowMapSize, CONFIG.shadowMapSize);
-    const cam = 70;
+    const cam = 72;
     this.moonLight.shadow.camera.left = -cam;
     this.moonLight.shadow.camera.right = cam;
     this.moonLight.shadow.camera.top = cam;
@@ -223,25 +195,17 @@ export class SceneRig {
     this.scene.add(this.moonLight);
     this.scene.add(this.moonLight.target);
 
-    // 하늘/지면 환경광
-    this.hemi = new THREE.HemisphereLight(0x6f8cff, 0x161c2e, 1.25);
+    // 맑은 하늘/연두 초원 환경광
+    this.hemi = new THREE.HemisphereLight(0xbbe8ff, 0x76d666, 1.45);
     this.scene.add(this.hemi);
 
-    // 네온 도시의 색 번짐을 흉내내는 낮은 강도의 보조광
-    this.fill = new THREE.DirectionalLight(0xff5fb4, 0.7);
-    this.fill.position.set(120, 45, 140);
+    // 부드러운 반대편 반사광
+    this.fill = new THREE.DirectionalLight(0xbbe4ff, 0.55);
+    this.fill.position.set(-100, 50, 120);
     this.scene.add(this.fill);
 
-    this.ambient = new THREE.AmbientLight(0x243a66, 1.3);
+    this.ambient = new THREE.AmbientLight(0xe4f5ff, 0.65);
     this.scene.add(this.ambient);
-
-    // 시작 지점 근처 실제 광원 몇 개(블룸만으로는 부족한 근접 조명)
-    const gateLightA = new THREE.PointLight(0x3ef2ff, 55, 55, 2);
-    gateLightA.position.set(12, 7, 4);
-    this.scene.add(gateLightA);
-    const gateLightB = new THREE.PointLight(0xff3ea5, 40, 45, 2);
-    gateLightB.position.set(-12, 6, -6);
-    this.scene.add(gateLightB);
   }
 
   _buildPost() {
@@ -266,7 +230,7 @@ export class SceneRig {
 
   /** 그림자 카메라가 플레이어를 따라가도록 */
   followShadow(target) {
-    this.moonLight.position.set(target.x - 85, target.y + 115, target.z - 55);
+    this.moonLight.position.set(target.x + 85, target.y + 120, target.z - 75);
     this.moonLight.target.position.copy(target);
     this.moonLight.target.updateMatrixWorld();
   }
@@ -278,8 +242,8 @@ export class SceneRig {
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, CONFIG.maxPixelRatio));
     this.renderer.setSize(w, h);
-    this.composer.setPixelRatio(this.renderer.getPixelRatio());
-    this.composer.setSize(w, h);
+    this.composer?.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer?.setSize(w, h);
   }
 
   /** 성능이 부족할 때 해상도만 낮춘다(50fps 미만 지속 시 1회) */
@@ -287,8 +251,8 @@ export class SceneRig {
     const pr = this.renderer.getPixelRatio();
     if (pr <= 1) return false;
     this.renderer.setPixelRatio(1);
-    this.composer.setPixelRatio(1);
-    this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.composer?.setPixelRatio(1);
+    this.composer?.setSize(window.innerWidth, window.innerHeight);
     return true;
   }
 

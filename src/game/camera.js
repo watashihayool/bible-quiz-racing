@@ -9,7 +9,7 @@ export class CameraRig {
   constructor(camera, car) {
     this.camera = camera;
     this.car = car;
-    this.mode = 'first';
+    this.mode = 'third';
     this.position = new THREE.Vector3();
     this.lookAt = new THREE.Vector3();
     this.shake = 0;
@@ -58,10 +58,10 @@ export class CameraRig {
       this.camera.lookAt(this.lookAt);
       this.camera.rotateZ(car.steerSmooth * -0.03);
     } else {
-      const back = 7.3 + speedRatio * 1.0;
-      const desired = pos.clone().add(new THREE.Vector3(0, 3.15, 0)).addScaledVector(forward, -back);
-      desired.addScaledVector(new THREE.Vector3(Math.cos(car.yaw), 0, -Math.sin(car.yaw)), car.steerSmooth * -0.9);
-      const look = pos.clone().add(new THREE.Vector3(0, 1.35, 0)).addScaledVector(forward, 11);
+      const back = 6.9 + speedRatio * 0.9;
+      const desired = pos.clone().add(new THREE.Vector3(0, 3.05, 0)).addScaledVector(forward, -back);
+      desired.addScaledVector(new THREE.Vector3(Math.cos(car.yaw), 0, -Math.sin(car.yaw)), car.steerSmooth * -0.85);
+      const look = pos.clone().add(new THREE.Vector3(0, 1.35, 0)).addScaledVector(forward, 11.5);
 
       if (!this._initialized) {
         this.camera.position.copy(desired);

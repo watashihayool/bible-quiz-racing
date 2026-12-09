@@ -12,7 +12,7 @@ export const CONFIG = {
   // ── 트랙 ─────────────────────────────────────────────────
   roadWidth: 22,             // 도로 폭(m)
   curbWidth: 1.6,
-  railOffset: 15.2,          // 가드레일까지 거리
+  railOffset: 12.6,          // 카트 스타일 담장/펜스까지 거리 (도로 + 연석 바로 바깥)
   trackSamples: 920,
 
   // ── 차량 물리 ────────────────────────────────────────────
@@ -51,20 +51,22 @@ export const CONFIG = {
 
   // ── 렌더링 ───────────────────────────────────────────────
   shadowMapSize: 2048,
-  bloomStrength: 0.58,
-  bloomRadius: 0.55,
-  bloomThreshold: 0.86,
-  fogDensity: 0.0019,
+  bloomStrength: 0.18,
+  bloomRadius: 0.38,
+  bloomThreshold: 0.93,
+  fogDensity: 0.00055,
   maxPixelRatio: 1.75,
 };
 
 export const PALETTE = {
-  cyan: 0x3ef2ff,
-  magenta: 0xff3ea5,
-  violet: 0x8f7bff,
-  lime: 0xb6ff5c,
-  amber: 0xffb44d,
-  danger: 0xff4d6d,
-  asphalt: 0x24272f,
-  night: 0x070b18,
+  cyan: 0x38bdf8,
+  magenta: 0xff6b9d,
+  violet: 0x9b8cff,
+  lime: 0x8be855,
+  amber: 0xffc845,
+  danger: 0xff5470,
+  asphalt: 0x647084,
+  night: 0x9be0ff,
+  gold: 0xffd54f,
+  grass: 0x7be064,
 };

@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import { CONFIG, PALETTE } from '../config/gameConfig.js';
-import { asphaltTexture, curbTexture, checkerTexture, bannerTexture, arrowTexture } from './textures.js';
+import { asphaltTexture, curbTexture, checkerTexture, bannerTexture, arrowTexture, toonGradient } from './textures.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -227,17 +227,14 @@ export class Track {
   // ── 도로 ───────────────────────────────────────────────────
   _buildRoad() {
     const half = this.halfWidth;
+    const grad = toonGradient();
 
     const asphalt = asphaltTexture();
     asphalt.repeat.set(3, 120);
-    const roadMat = new THREE.MeshStandardMaterial({
+    const roadMat = new THREE.MeshToonMaterial({
       map: asphalt,
       color: 0xffffff,
-      roughness: 0.62,
-      metalness: 0.08,
-      envMapIntensity: 0.6,
-      emissive: 0x0a0e18,
-      emissiveIntensity: 0.5,
+      gradientMap: grad,
     });
     const roadGeo = this._ribbon({ latA: half, latB: -half, yA: 0.02, yB: 0.02, vTiles: 1 });
     const road = new THREE.Mesh(roadGeo, roadMat);
@@ -245,11 +242,10 @@ export class Track {
     road.name = 'roadSurface';
     this.group.add(road);
 
-    // 어깨(도로 바깥쪽 어두운 띠)
-    const shoulderMat = new THREE.MeshStandardMaterial({
-      color: 0x10131d,
-      roughness: 0.9,
-      metalness: 0.1,
+    // 어깨(도로 바깥쪽 밝은 잔디/흙 경계)
+    const shoulderMat = new THREE.MeshToonMaterial({
+      color: 0x6dd45a,
+      gradientMap: grad,
     });
     for (const sign of [1, -1]) {
       const g = this._ribbon({
@@ -264,7 +260,7 @@ export class Track {
     }
 
     // 도로 가장자리 측면(아래로 살짝) — 비어 보이는 구멍 방지
-    const edgeMat = new THREE.MeshStandardMaterial({ color: 0x0a0d15, roughness: 1 });
+    const edgeMat = new THREE.MeshToonMaterial({ color: 0x58ba48, gradientMap: grad });
     for (const sign of [1, -1]) {
       const g = this._ribbon({
         latA: sign * half,
@@ -276,17 +272,14 @@ export class Track {
     }
   }
 
-  // ── 연석 + 네온 스트립 ─────────────────────────────────────
+  // ── 연석 ───────────────────────────────────────────────────
   _buildCurbsAndGlow() {
     const half = this.halfWidth;
     const curb = curbTexture();
     curb.repeat.set(1, 420);
-    const curbMat = new THREE.MeshStandardMaterial({
+    const curbMat = new THREE.MeshToonMaterial({
       map: curb,
-      roughness: 0.55,
-      metalness: 0.1,
-      emissive: 0x220a10,
-      emissiveIntensity: 0.4,
+      gradientMap: toonGradient(),
     });
 
     for (const sign of [1, -1]) {
@@ -299,31 +292,6 @@ export class Track {
       const m = new THREE.Mesh(g, curbMat);
       m.receiveShadow = true;
       this.group.add(m);
-
-      // 연석 안쪽 하이라이트
-      const inner = new THREE.Mesh(
-        this._ribbon({
-          latA: sign * (half - 0.08),
-          latB: sign * (half + 0.06),
-          yA: 0.045,
-          yB: 0.045,
-        }),
-        new THREE.MeshBasicMaterial({ color: sign > 0 ? PALETTE.magenta : PALETTE.cyan, toneMapped: false })
-      );
-      this.group.add(inner);
-
-      // 바깥쪽 네온 라인
-      const glowColor = sign > 0 ? PALETTE.cyan : PALETTE.magenta;
-      const glow = new THREE.Mesh(
-        this._ribbon({
-          latA: sign * (half + CONFIG.curbWidth + 0.1),
-          latB: sign * (half + CONFIG.curbWidth + 0.42),
-          yA: 0.09,
-          yB: 0.09,
-        }),
-        new THREE.MeshBasicMaterial({ color: glowColor, toneMapped: false })
-      );
-      this.group.add(glow);
     }
   }
 
@@ -387,41 +355,47 @@ export class Track {
     this.group.add(start);
   }
 
-  // ── 가드레일 ───────────────────────────────────────────────
+  // ── 카트 스타일 담장(펜스) ──────────────────────────────────
   _buildRails() {
-    const railMat = new THREE.MeshStandardMaterial({
-      color: 0x20283a,
-      roughness: 0.35,
-      metalness: 0.85,
-      envMapIntensity: 1.2,
-    });
-    const capMat = new THREE.MeshBasicMaterial({ color: 0x9ff4ff, toneMapped: false });
-    const postGeo = new THREE.BoxGeometry(0.18, 1.05, 0.18);
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x1a2130, roughness: 0.5, metalness: 0.7 });
+    const grad = toonGradient();
+    const fenceMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad });
+    const stripeMat = new THREE.MeshToonMaterial({ color: 0xffc947, gradientMap: grad });
+    const postGeo = new THREE.CylinderGeometry(0.22, 0.24, 1.35, 10);
+    const postMat = new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: grad });
 
     for (const sign of [1, -1]) {
       const off = sign * CONFIG.railOffset;
-      const rail = new THREE.Mesh(
-        this._ribbon({ latA: off, latB: off, yA: 0.55, yB: 1.0 }),
-        railMat
+      // 아래쪽 하얀 쿠션 벽
+      const lowerWall = new THREE.Mesh(
+        this._ribbon({ latA: off, latB: off, yA: 0.05, yB: 0.78 }),
+        fenceMat
       );
-      rail.castShadow = false;
-      this.group.add(rail);
+      lowerWall.castShadow = true;
+      lowerWall.receiveShadow = true;
+      this.group.add(lowerWall);
 
+      // 위쪽 노란색 카트 레일 띠
+      const upperRail = new THREE.Mesh(
+        this._ribbon({ latA: off, latB: off, yA: 0.78, yB: 1.15 }),
+        stripeMat
+      );
+      this.group.add(upperRail);
+
+      // 상단 캡
       const cap = new THREE.Mesh(
-        this._ribbon({ latA: off - 0.02 * sign, latB: off + 0.02 * sign, yA: 1.0, yB: 1.02 }),
-        capMat
+        this._ribbon({ latA: off - 0.12 * sign, latB: off + 0.12 * sign, yA: 1.15, yB: 1.17 }),
+        fenceMat
       );
       this.group.add(cap);
 
+      // 둥근 울타리 기둥
       const count = Math.floor(this.N / 8);
       const posts = new THREE.InstancedMesh(postGeo, postMat, count);
       const dummy = new THREE.Object3D();
       for (let i = 0; i < count; i++) {
         const s = this.samples[(i * 8) % this.N];
         dummy.position.copy(s.p).addScaledVector(s.l, off);
-        dummy.position.y += 0.35;
-        dummy.rotation.y = Math.atan2(s.t.x, s.t.z);
+        dummy.position.y += 0.65;
         dummy.updateMatrix();
         posts.setMatrixAt(i, dummy.matrix);
       }
@@ -431,7 +405,7 @@ export class Track {
     }
   }
 
-  // ── 시작 게이트 ────────────────────────────────────────────
+  // ── 시작 게이트 (아침 + 금색 십자가) ────────────────────────
   _buildStartGate() {
     const s = this.samples[0];
     const group = new THREE.Group();
@@ -439,76 +413,80 @@ export class Track {
     group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), s.t);
     this.group.add(group);
 
-    const pylonMat = new THREE.MeshStandardMaterial({
-      color: 0x141c2e,
-      roughness: 0.3,
-      metalness: 0.9,
-      envMapIntensity: 1.4,
-    });
-    const neonMat = new THREE.MeshBasicMaterial({ color: PALETTE.cyan, toneMapped: false });
-    const span = CONFIG.railOffset + 1.6;
+    const grad = toonGradient();
+    const pylonMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad });
+    const skyMat = new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: grad });
+    const goldMat = new THREE.MeshToonMaterial({ color: 0xffd54f, gradientMap: grad });
+    const span = CONFIG.railOffset + 1.2;
 
     for (const sign of [1, -1]) {
-      const pylon = new THREE.Mesh(new THREE.BoxGeometry(1.1, 9.4, 1.1), pylonMat);
-      pylon.position.set(sign * span, 4.7, 0);
+      const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.78, 9.2, 16), pylonMat);
+      pylon.position.set(sign * span, 4.6, 0);
       pylon.castShadow = true;
       group.add(pylon);
 
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 9.0, 1.18), neonMat);
-      strip.position.set(sign * span - sign * 0.56, 4.7, 0);
-      group.add(strip);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 1.4, 16), skyMat);
+      band.position.set(sign * span, 2.0, 0);
+      group.add(band);
+
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.85, 14, 12), goldMat);
+      cap.position.set(sign * span, 9.4, 0);
+      group.add(cap);
     }
 
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(span * 2 + 1.4, 1.5, 1.15), pylonMat);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(span * 2 + 1.4, 1.8, 1.1), pylonMat);
     beam.position.set(0, 8.6, 0);
     beam.castShadow = true;
     group.add(beam);
 
+    // 꼭대기 빛나는 금색 십자가!
+    const crossGroup = new THREE.Group();
+    crossGroup.position.set(0, 11.4, 0);
+    const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.65, 3.8, 0.55), goldMat);
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.65, 0.55), goldMat);
+    hBar.position.y = 0.65;
+    crossGroup.add(vBar, hBar);
+    group.add(crossGroup);
+
     const banner = bannerTexture();
-    const bannerMat = new THREE.MeshBasicMaterial({ map: banner, toneMapped: false, side: THREE.DoubleSide });
-    const bannerMesh = new THREE.Mesh(new THREE.PlaneGeometry(span * 2 - 3.2, 2.6), bannerMat);
+    const bannerMat = new THREE.MeshBasicMaterial({ map: banner, side: THREE.DoubleSide });
+    const bannerMesh = new THREE.Mesh(new THREE.PlaneGeometry(span * 2 - 2.6, 2.5), bannerMat);
     bannerMesh.position.set(0, 7.6, -0.62);
     bannerMesh.rotation.y = Math.PI;
     group.add(bannerMesh);
-
-    // 게이트 아래 조명
-    const lampGeo = new THREE.SphereGeometry(0.18, 12, 8);
-    const lampMat = new THREE.MeshBasicMaterial({ color: 0xdffcff, toneMapped: false });
-    for (let i = -4; i <= 4; i++) {
-      const lamp = new THREE.Mesh(lampGeo, lampMat);
-      lamp.position.set(i * 2.4, 7.85, -0.4);
-      group.add(lamp);
-    }
-
-    // 시작선 위쪽 스포트(그림자 없이 1개)
-    const spot = new THREE.SpotLight(0xbfe9ff, 180, 46, 0.62, 0.5, 1.6);
-    spot.position.set(0, 8.2, 1.5);
-    spot.target.position.set(0, 0, 0);
-    group.add(spot);
-    group.add(spot.target);
   }
 
-  // ── 체크포인트 아치 ───────────────────────────────────────
+  // ── 체크포인트 아치 (파스텔 아치 + 작은 십자가) ──────────────
   _buildCheckpoints() {
-    const colors = [PALETTE.violet, PALETTE.magenta];
+    const grad = toonGradient();
+    const colors = [0x38bdf8, 0xffd54f];
+    const whiteMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad });
     [0.335, 0.67].forEach((u, i) => {
       const s = this.sampleAt(u);
-      const arch = new THREE.Mesh(
-        new THREE.TorusGeometry(CONFIG.roadWidth / 2 + 1.8, 0.26, 10, 64, Math.PI),
-        new THREE.MeshBasicMaterial({ color: colors[i], toneMapped: false })
-      );
-      arch.position.copy(s.p);
-      arch.position.y += 0.1;
-      arch.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), s.t);
-      this.group.add(arch);
+      const archGroup = new THREE.Group();
+      archGroup.position.copy(s.p);
+      archGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), s.t);
+      this.group.add(archGroup);
 
-      // 아치 발판
-      const footMat = new THREE.MeshStandardMaterial({ color: 0x161d2c, metalness: 0.8, roughness: 0.4 });
+      const r = CONFIG.roadWidth / 2 + 1.8;
+      const arch = new THREE.Mesh(
+        new THREE.TorusGeometry(r, 0.42, 12, 48, Math.PI),
+        new THREE.MeshToonMaterial({ color: colors[i], gradientMap: grad })
+      );
+      arch.position.y = 0.1;
+      archGroup.add(arch);
+
+      // 아치 꼭대기 작은 하얀 십자가
+      const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.9, 0.38), whiteMat);
+      vBar.position.set(0, r + 1.1, 0);
+      const hBar = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.38, 0.38), whiteMat);
+      hBar.position.set(0, r + 1.45, 0);
+      archGroup.add(vBar, hBar);
+
       for (const sign of [1, -1]) {
-        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.2, 0.8), footMat);
-        foot.position.copy(s.p).addScaledVector(s.l, sign * (CONFIG.roadWidth / 2 + 1.8));
-        foot.position.y += 0.6;
-        this.group.add(foot);
+        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.75, 1.3, 12), whiteMat);
+        foot.position.set(sign * r, 0.65, 0);
+        archGroup.add(foot);
       }
     });
   }

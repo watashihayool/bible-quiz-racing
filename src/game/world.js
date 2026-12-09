@@ -1,37 +1,33 @@
 /**
- * game/world.js — 트랙 주변 환경
- * 야간 네온 도시 스카이라인, 가로등, 나무·바위, 대형 네온 사인.
- * 트랙 중심선과의 거리를 계산해 도로 위에 건물이 올라가지 않게 배치한다.
+ * game/world.js — 상쾌한 아침 성경 동산(귀여운 카툰 스타일)
+ * 초원·언덕·아기자기한 교회당·언덕 위 십자가·몽글몽글 나무·양떼·하얀 비둘기·말씀 표지판.
+ * 트랙 중심선과의 거리를 계산해 도로 위에 오브젝트가 올라가지 않게 배치한다.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PALETTE, CONFIG } from '../config/gameConfig.js';
-import { windowsTexture, glowTexture } from './textures.js';
+import { toonGradient } from './textures.js';
 
 const GROUND_Y = -0.4;
 
-function signTexture(text, sub = '', accent = '#3ef2ff') {
+function signTexture(text, sub = '', accent = '#38bdf8') {
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 256;
   const g = c.getContext('2d');
-  g.fillStyle = '#070b16';
+  g.fillStyle = '#fffdf5';
   g.fillRect(0, 0, 1024, 256);
   g.strokeStyle = accent;
-  g.lineWidth = 8;
+  g.lineWidth = 14;
   g.strokeRect(14, 14, 996, 228);
+
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.shadowColor = accent;
-  g.shadowBlur = 30;
-  g.fillStyle = '#f4fbff';
-  g.font = '900 150px "Pretendard", "Malgun Gothic", sans-serif';
-  g.fillText(text, 512, sub ? 110 : 128);
+  g.fillStyle = '#1e293b';
+  g.font = '900 72px "Pretendard", "Malgun Gothic", sans-serif';
+  g.fillText(text, 512, sub ? 98 : 128);
   if (sub) {
-    g.shadowBlur = 0;
-    g.font = '600 42px "Pretendard", "Malgun Gothic", sans-serif';
-    g.fillStyle = accent;
-    g.fillText(sub, 512, 206);
+    g.font = '700 38px "Pretendard", "Malgun Gothic", sans-serif';
+    g.fillStyle = '#475569';
+    g.fillText(sub, 512, 186);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -46,16 +42,18 @@ export class World {
     this.group = new THREE.Group();
     this.group.name = 'world';
     scene.add(this.group);
+    this.grad = toonGradient();
 
     this._samplePoints = [];
     for (let i = 0; i < track.N; i += 3) this._samplePoints.push(track.samples[i].p);
 
     this._buildGround();
-    this._buildCity();
-    this._buildHeroTowers();
-    this._buildStreetLights();
+    this._buildHills();
+    this._buildChurches();
+    this._buildHillCrosses();
     this._buildTrees();
-    this._buildRocks();
+    this._buildSheep();
+    this._buildDoves();
     this._buildSigns();
   }
 
@@ -74,463 +72,312 @@ export class World {
   _buildGround() {
     const geo = new THREE.PlaneGeometry(3400, 3400, 1, 1);
     geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0x111a2c,
-      roughness: 0.96,
-      metalness: 0.05,
-      envMapIntensity: 0.25,
+    const mat = new THREE.MeshToonMaterial({
+      color: 0x7ee068,
+      gradientMap: this.grad,
     });
     const ground = new THREE.Mesh(geo, mat);
     ground.position.y = GROUND_Y;
     ground.receiveShadow = true;
     this.group.add(ground);
-
-    // 지면 위 옅은 안개 시트(도시 빛 번짐)
-    const fogTex = glowTexture();
-    const sheet = new THREE.Mesh(
-      new THREE.PlaneGeometry(2200, 2200),
-      new THREE.MeshBasicMaterial({
-        map: fogTex,
-        transparent: true,
-        opacity: 0.12,
-        color: 0x4356b0,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      })
-    );
-    sheet.rotateX(-Math.PI / 2);
-    sheet.position.y = GROUND_Y + 0.05;
-    this.group.add(sheet);
   }
 
-  _buildCity() {
-    const tex = windowsTexture();
-    // 창문 비율이 건물 크기에 따라 너무 늘어나지 않도록 반복 프리셋을 나눈다
-    const classes = [
-      { minH: 12, maxH: 28, rep: [1, 2], color: 0x2a344c, count: 24 },
-      { minH: 28, maxH: 52, rep: [2, 3], color: 0x222c42, count: 22 },
-      { minH: 52, maxH: 92, rep: [2, 4], color: 0x1b2437, count: 18 },
-    ];
+  _buildHills() {
+    const hillGeo = new THREE.SphereGeometry(1, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    const hillColors = [0x6fd45b, 0x8be874, 0x62c750];
 
-    const geo = new THREE.BoxGeometry(1, 1, 1);
-    geo.translate(0, 0.5, 0); // 바닥 기준으로 스케일
-    const placements = [];
+    let placed = 0;
+    let guard = 0;
+    while (placed < 26 && guard < 400) {
+      guard++;
+      const u = Math.random();
+      const s = this.track.sampleAt(u);
+      const side = Math.random() > 0.5 ? 1 : -1;
+      const r = 24 + Math.random() * 34;
+      const dist = 48 + r + Math.random() * 140;
+      const x = s.p.x + s.l.x * side * dist;
+      const z = s.p.z + s.l.z * side * dist;
+      if (this.distToTrack(x, z) < r + 24) continue;
 
-    for (const cls of classes) {
-      const map = tex.clone();
-      map.needsUpdate = true;
-      map.repeat.set(cls.rep[0], cls.rep[1]);
-      const mat = new THREE.MeshStandardMaterial({
-        map,
-        emissiveMap: map,
-        emissive: 0xffffff,
-        emissiveIntensity: 1.0,
-        color: cls.color,
-        roughness: 0.55,
-        metalness: 0.45,
-        envMapIntensity: 0.9,
+      const hill = new THREE.Mesh(
+        hillGeo,
+        new THREE.MeshToonMaterial({ color: hillColors[placed % hillColors.length], gradientMap: this.grad })
+      );
+      hill.position.set(x, GROUND_Y - 1, z);
+      hill.scale.set(r, 8 + Math.random() * 16, r * (0.8 + Math.random() * 0.4));
+      hill.receiveShadow = true;
+      this.group.add(hill);
+      placed++;
+    }
+  }
+
+  /** 아기자기한 동네 교회당(하얀 벽 + 파스텔 지붕 + 종탑 + 금색 십자가) */
+  _buildChurches() {
+    const wallMat = new THREE.MeshToonMaterial({ color: 0xfffdf8, gradientMap: this.grad });
+    const goldMat = new THREE.MeshToonMaterial({ color: 0xffd54f, gradientMap: this.grad });
+    const windowMat = new THREE.MeshToonMaterial({ color: 0x7dd3fc, gradientMap: this.grad });
+    const doorMat = new THREE.MeshToonMaterial({ color: 0xa16207, gradientMap: this.grad });
+    const roofColors = [0xf87171, 0x38bdf8, 0xfbbf24, 0xf472b6];
+
+    const spots = [0.06, 0.18, 0.31, 0.46, 0.58, 0.72, 0.85, 0.94];
+    spots.forEach((u, idx) => {
+      const s = this.track.sampleAt(u);
+      const side = idx % 2 === 0 ? 1 : -1;
+      const dist = 34 + (idx % 3) * 14;
+      const x = s.p.x + s.l.x * side * dist;
+      const z = s.p.z + s.l.z * side * dist;
+      if (this.distToTrack(x, z) < 26) return;
+
+      const church = new THREE.Group();
+      const roofMat = new THREE.MeshToonMaterial({
+        color: roofColors[idx % roofColors.length],
+        gradientMap: this.grad,
       });
 
-      const inst = new THREE.InstancedMesh(geo, mat, cls.count);
-      inst.castShadow = false; // 큰 건물 그림자가 트랙을 통째로 덮지 않도록
-      inst.receiveShadow = false;
-      const dummy = new THREE.Object3D();
-      const color = new THREE.Color();
-      let placed = 0;
-      let guard = 0;
+      // 본당
+      const body = new THREE.Mesh(new THREE.BoxGeometry(11, 7.5, 14), wallMat);
+      body.position.y = 3.75;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      church.add(body);
 
-      while (placed < cls.count && guard < 900) {
-        guard++;
-        const u = Math.random();
-        const s = this.track.sampleAt(u);
-        const side = Math.random() > 0.5 ? 1 : -1;
-        const dist = 56 + Math.random() * 115;
-        const x = s.p.x + s.l.x * side * dist + (Math.random() - 0.5) * 34;
-        const z = s.p.z + s.l.z * side * dist + (Math.random() - 0.5) * 34;
-        const w = 12 + Math.random() * 22;
-        const d = 12 + Math.random() * 22;
-        const h = cls.minH + Math.random() * (cls.maxH - cls.minH);
+      // 삼각 지붕
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(9.6, 5.2, 4), roofMat);
+      roof.position.y = 10.0;
+      roof.rotation.y = Math.PI / 4;
+      roof.castShadow = true;
+      church.add(roof);
 
-        if (this.distToTrack(x, z) < Math.max(w, d) * 0.8 + CONFIG.railOffset + 22) continue;
-        if (Math.hypot(x, z) > 950) continue;
+      // 종탑
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(4.2, 12.5, 4.2), wallMat);
+      tower.position.set(0, 6.25, 6.2);
+      tower.castShadow = true;
+      church.add(tower);
 
-        const yaw = Math.atan2(s.t.x, s.t.z) + Math.PI / 2 + (Math.random() - 0.5) * 0.7;
-        dummy.position.set(x, GROUND_Y, z);
-        dummy.scale.set(w, h, d);
-        dummy.rotation.set(0, yaw, 0);
-        dummy.updateMatrix();
-        inst.setMatrixAt(placed, dummy.matrix);
-        color.setHSL(0.56 + Math.random() * 0.14, 0.32, 0.16 + Math.random() * 0.16);
-        inst.setColorAt(placed, color);
-        placements.push({ x, z, w, h, d, yaw });
-        placed++;
-      }
-      inst.count = placed;
-      inst.instanceMatrix.needsUpdate = true;
-      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-      this.group.add(inst);
-    }
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(3.5, 4.8, 4), roofMat);
+      spire.position.set(0, 14.9, 6.2);
+      spire.rotation.y = Math.PI / 4;
+      church.add(spire);
 
-    // 건물 외벽의 가로 네온 밴드 — 도시에 색과 깊이를 준다
-    const bandGeo = new THREE.BoxGeometry(1, 0.28, 0.16);
-    const bandMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
-    const bandSlots = [];
-    for (const p of placements) {
-      const n = Math.random() > 0.55 ? 2 : 1;
-      for (let i = 0; i < n; i++) {
-        bandSlots.push({
-          p,
-          y: p.h * (0.25 + Math.random() * 0.7),
-          face: Math.random() > 0.5 ? 1 : -1,
-          color: [PALETTE.cyan, PALETTE.magenta, PALETTE.violet, PALETTE.amber][(Math.random() * 4) | 0],
-          width: p.w * (0.55 + Math.random() * 0.4),
-        });
-      }
-    }
-    const bands = new THREE.InstancedMesh(bandGeo, bandMat, bandSlots.length);
-    const dummy = new THREE.Object3D();
-    const bcol = new THREE.Color();
-    bandSlots.forEach((b, i) => {
-      const off = new THREE.Vector3(0, b.y, b.face * (b.p.d / 2 + 0.12));
-      off.applyAxisAngle(new THREE.Vector3(0, 1, 0), b.p.yaw);
-      dummy.position.set(b.p.x + off.x, GROUND_Y + off.y, b.p.z + off.z);
-      dummy.rotation.set(0, b.p.yaw, 0);
-      dummy.scale.set(b.width, 1, 1);
-      dummy.updateMatrix();
-      bands.setMatrixAt(i, dummy.matrix);
-      bcol.setHex(b.color);
-      bands.setColorAt(i, bcol);
+      // 종탑 위 금색 십자가
+      const cv = new THREE.Mesh(new THREE.BoxGeometry(0.42, 2.8, 0.42), goldMat);
+      cv.position.set(0, 18.4, 6.2);
+      const ch = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.42, 0.42), goldMat);
+      ch.position.set(0, 18.9, 6.2);
+      church.add(cv, ch);
+
+      // 아치형 문 & 창문
+      const door = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.6, 0.3), doorMat);
+      door.position.set(0, 1.8, 8.35);
+      church.add(door);
+
+      const win = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.3, 16), windowMat);
+      win.rotation.x = Math.PI / 2;
+      win.position.set(0, 8.2, 8.35);
+      church.add(win);
+
+      church.position.set(x, GROUND_Y, z);
+      church.lookAt(s.p.x, GROUND_Y, s.p.z);
+      this.group.add(church);
     });
-    bands.instanceMatrix.needsUpdate = true;
-    if (bands.instanceColor) bands.instanceColor.needsUpdate = true;
-    this.group.add(bands);
-
-    // 옥상 안테나와 항공 장애등 — 스카이라인 실루엣을 풍부하게
-    const antGeo = new THREE.CylinderGeometry(0.16, 0.3, 1, 5);
-    antGeo.translate(0, 0.5, 0);
-    const antMat = new THREE.MeshStandardMaterial({ color: 0x2a3446, metalness: 0.7, roughness: 0.5 });
-    const antCount = Math.floor(placements.length * 0.7);
-    const ants = new THREE.InstancedMesh(antGeo, antMat, antCount);
-    const antTipGeo = new THREE.SphereGeometry(0.45, 8, 6);
-    const antTipMat = new THREE.MeshBasicMaterial({ color: 0xff3b4d, toneMapped: false });
-    const tips = new THREE.InstancedMesh(antTipGeo, antTipMat, antCount);
-    let ai = 0;
-    for (const p of placements) {
-      if (ai >= antCount) break;
-      if (Math.random() > 0.65) continue;
-      const h = 3 + Math.random() * 11;
-      dummy.position.set(p.x + (Math.random() - 0.5) * p.w * 0.5, GROUND_Y + p.h, p.z + (Math.random() - 0.5) * p.d * 0.5);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, h, 1);
-      dummy.updateMatrix();
-      ants.setMatrixAt(ai, dummy.matrix);
-      dummy.position.y += h;
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      tips.setMatrixAt(ai, dummy.matrix);
-      ai++;
-    }
-    ants.count = tips.count = ai;
-    ants.instanceMatrix.needsUpdate = true;
-    tips.instanceMatrix.needsUpdate = true;
-    this.group.add(ants, tips);
-
-    // 지면 근처 가로 상점 불빛(작은 발광 박스)
-    const shopGeo = new THREE.BoxGeometry(1, 1, 1);
-    const shopMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
-    const shopCount = 54;
-    const shops = new THREE.InstancedMesh(shopGeo, shopMat, shopCount);
-    const col = new THREE.Color();
-    let n = 0;
-    let guard = 0;
-    while (n < shopCount && guard < 600) {
-      guard++;
-      const s = this.track.sampleAt(Math.random());
-      const side = Math.random() > 0.5 ? 1 : -1;
-      const dist = 24 + Math.random() * 40;
-      const x = s.p.x + s.l.x * side * dist;
-      const z = s.p.z + s.l.z * side * dist;
-      if (this.distToTrack(x, z) < 20) continue;
-      dummy.position.set(x, GROUND_Y + 1.2 + Math.random() * 1.4, z);
-      dummy.rotation.set(0, Math.random() * Math.PI, 0);
-      dummy.scale.set(2 + Math.random() * 5, 0.4 + Math.random() * 0.7, 0.4);
-      dummy.updateMatrix();
-      shops.setMatrixAt(n, dummy.matrix);
-      col.setHex([PALETTE.cyan, PALETTE.magenta, PALETTE.amber, PALETTE.violet][n % 4]);
-      shops.setColorAt(n, col);
-      n++;
-    }
-    shops.count = n;
-    shops.instanceMatrix.needsUpdate = true;
-    if (shops.instanceColor) shops.instanceColor.needsUpdate = true;
-    this.group.add(shops);
   }
 
-  _buildHeroTowers() {
-    // 시작 구간을 감싸는 네온 엣지 타워 — 블룸과 함께 랜드마크 역할
-    const placements = [
-      { u: 0.02, side: 1, dist: 52, w: 20, h: 64, color: PALETTE.cyan },
-      { u: 0.03, side: -1, dist: 46, w: 16, h: 48, color: PALETTE.magenta },
-      { u: 0.05, side: 1, dist: 86, w: 24, h: 78, color: PALETTE.violet },
-      { u: 0.98, side: -1, dist: 58, w: 18, h: 56, color: PALETTE.cyan },
-      { u: 0.16, side: 1, dist: 70, w: 22, h: 70, color: PALETTE.magenta },
-      { u: 0.5, side: -1, dist: 64, w: 20, h: 60, color: PALETTE.violet },
+  /** 언덕 위 상징적인 세 개의 십자가 랜드마크 */
+  _buildHillCrosses() {
+    const hillMat = new THREE.MeshToonMaterial({ color: 0x65c954, gradientMap: this.grad });
+    const crossMat = new THREE.MeshToonMaterial({ color: 0xfff8dc, gradientMap: this.grad });
+    const goldMat = new THREE.MeshToonMaterial({ color: 0xffd54f, gradientMap: this.grad });
+
+    const s = this.track.sampleAt(0.42);
+    const x = s.p.x - s.l.x * 78;
+    const z = s.p.z - s.l.z * 78;
+    if (this.distToTrack(x, z) < 42) return;
+
+    const landmark = new THREE.Group();
+    landmark.position.set(x, GROUND_Y, z);
+
+    const hill = new THREE.Mesh(
+      new THREE.SphereGeometry(32, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      hillMat
+    );
+    hill.scale.set(1.2, 0.75, 1.2);
+    landmark.add(hill);
+
+    const specs = [
+      { ox: 0, h: 16, w: 7.5, mat: goldMat, y: 22 },
+      { ox: -9, h: 12, w: 5.5, mat: crossMat, y: 20 },
+      { ox: 9, h: 12, w: 5.5, mat: crossMat, y: 20 },
     ];
-
-    // 히어로 타워도 창문 발광을 넣어 거대한 검은 벽처럼 보이지 않게 한다
-    const heroTex = windowsTexture();
-    heroTex.repeat.set(3, 7);
-    const bodyMat = new THREE.MeshStandardMaterial({
-      map: heroTex,
-      emissiveMap: heroTex,
-      emissive: 0xffffff,
-      emissiveIntensity: 0.95,
-      color: 0x1a2438,
-      roughness: 0.4,
-      metalness: 0.7,
-      envMapIntensity: 1.2,
-    });
-
-    for (const p of placements) {
-      const s = this.track.sampleAt(p.u);
-      const x = s.p.x + s.l.x * p.side * p.dist;
-      const z = s.p.z + s.l.z * p.side * p.dist;
-      const g = new THREE.Group();
-      g.position.set(x, GROUND_Y, z);
-      g.rotation.y = Math.atan2(s.t.x, s.t.z);
-
-      const body = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, p.w * 0.8), bodyMat);
-      body.position.y = p.h / 2;
-      body.castShadow = false;
-      g.add(body);
-
-      // 수직 네온 라인
-      const lineMat = new THREE.MeshBasicMaterial({ color: p.color, toneMapped: false });
-      const edges = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(p.w * 1.005, p.h * 1.002, p.w * 0.805)),
-        new THREE.LineBasicMaterial({ color: p.color, transparent: true, opacity: 0.85, toneMapped: false })
-      );
-      edges.position.y = p.h / 2;
-      g.add(edges);
-
-      const crown = new THREE.Mesh(new THREE.BoxGeometry(p.w * 1.02, 0.6, p.w * 0.82), lineMat);
-      crown.position.y = p.h;
-      g.add(crown);
-
-      // 옥상 안테나
-      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.3, 12, 6), bodyMat);
-      ant.position.y = p.h + 6;
-      g.add(ant);
-      const antLight = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff4d6d, toneMapped: false }));
-      antLight.position.y = p.h + 12;
-      g.add(antLight);
-
-      this.group.add(g);
+    for (const sp of specs) {
+      const v = new THREE.Mesh(new THREE.BoxGeometry(1.1, sp.h, 1.1), sp.mat);
+      v.position.set(sp.ox, sp.y + sp.h / 2, 0);
+      const h = new THREE.Mesh(new THREE.BoxGeometry(sp.w, 1.1, 1.1), sp.mat);
+      h.position.set(sp.ox, sp.y + sp.h * 0.72, 0);
+      landmark.add(v, h);
     }
+
+    landmark.lookAt(s.p.x, GROUND_Y, s.p.z);
+    this.group.add(landmark);
   }
 
-  _buildStreetLights() {
-    const poleGeo = new THREE.CylinderGeometry(0.14, 0.2, 8.4, 8);
-    const armGeo = new THREE.BoxGeometry(3.4, 0.16, 0.16);
-    const headGeo = new THREE.BoxGeometry(1.5, 0.22, 0.6);
-
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x1b2333, metalness: 0.85, roughness: 0.35 });
-    const headMat = new THREE.MeshBasicMaterial({ color: 0xfff1cf, toneMapped: false });
-    const glowTex = glowTexture();
-
-    const spacing = Math.round(48 / this.track.step);
-    const count = Math.floor(this.track.N / spacing);
-    const poles = new THREE.InstancedMesh(poleGeo, poleMat, count);
-    const arms = new THREE.InstancedMesh(armGeo, poleMat, count);
-    const heads = new THREE.InstancedMesh(headGeo, headMat, count);
-
-    const dummy = new THREE.Object3D();
-    let n = 0;
-    for (let i = 0; i < count; i++) {
-      const s = this.track.samples[(i * spacing) % this.track.N];
-      const side = i % 2 === 0 ? 1 : -1;
-      const base = s.p.clone().addScaledVector(s.l, side * (CONFIG.railOffset + 2.2));
-      const yaw = Math.atan2(s.t.x, s.t.z);
-
-      dummy.position.copy(base).setY(s.p.y);
-      dummy.rotation.set(0, yaw, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      poles.setMatrixAt(n, dummy.matrix);
-
-      // 도로 쪽으로 뻗는 팔
-      dummy.position.copy(base).setY(s.p.y + 8.3);
-      dummy.position.addScaledVector(s.l, -side * 1.7);
-      dummy.rotation.set(0, yaw, 0);
-      dummy.updateMatrix();
-      arms.setMatrixAt(n, dummy.matrix);
-
-      const headPos = base.clone().setY(s.p.y + 8.2).addScaledVector(s.l, -side * 3.3);
-      dummy.position.copy(headPos);
-      dummy.rotation.set(0, yaw, 0);
-      dummy.updateMatrix();
-      heads.setMatrixAt(n, dummy.matrix);
-
-      // 후광 스프라이트
-      const halo = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: glowTex,
-          color: 0xffd9a0,
-          transparent: true,
-          opacity: 0.5,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      halo.position.copy(headPos).add(new THREE.Vector3(0, -0.2, 0));
-      halo.scale.setScalar(4.2);
-      this.group.add(halo);
-
-      n++;
-    }
-    poles.count = arms.count = heads.count = n;
-    poles.instanceMatrix.needsUpdate = true;
-    arms.instanceMatrix.needsUpdate = true;
-    heads.instanceMatrix.needsUpdate = true;
-    this.group.add(poles, arms, heads);
-
-    // 가로등 불빛이 도로에 떨어지는 느낌(가산 블렌딩 원판, 1드로우콜)
-    const poolGeo = new THREE.PlaneGeometry(30, 30);
-    poolGeo.rotateX(-Math.PI / 2);
-    const poolMat = new THREE.MeshBasicMaterial({
-      map: glowTex,
-      color: 0xffcf94,
-      transparent: true,
-      opacity: 0.16,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    const pools = new THREE.InstancedMesh(poolGeo, poolMat, count);
-    let m = 0;
-    for (let i = 0; i < count; i++) {
-      const s = this.track.samples[(i * spacing) % this.track.N];
-      const side = i % 2 === 0 ? 1 : -1;
-      const head = s.p.clone().addScaledVector(s.l, side * (CONFIG.railOffset + 2.2 - 3.3));
-      dummy.position.copy(head).setY(s.p.y + 0.06);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      pools.setMatrixAt(m++, dummy.matrix);
-    }
-    pools.count = m;
-    pools.instanceMatrix.needsUpdate = true;
-    this.group.add(pools);
-  }
-
+  /** 몽글몽글한 귀여운 툰 나무 & 꽃 */
   _buildTrees() {
-    const trunk = new THREE.CylinderGeometry(0.28, 0.42, 3.2, 7);
-    trunk.translate(0, 1.6, 0);
-    const c1 = new THREE.ConeGeometry(2.6, 4.4, 9);
-    c1.translate(0, 4.4, 0);
-    const c2 = new THREE.ConeGeometry(2.0, 3.6, 9);
-    c2.translate(0, 6.6, 0);
-    const c3 = new THREE.ConeGeometry(1.35, 2.8, 9);
-    c3.translate(0, 8.6, 0);
+    const trunkGeo = new THREE.CylinderGeometry(0.42, 0.62, 3.2, 8);
+    const trunkMat = new THREE.MeshToonMaterial({ color: 0x9c6644, gradientMap: this.grad });
+    const leafGeo = new THREE.SphereGeometry(1, 12, 10);
+    const leafPalette = [0x4ade80, 0x86efac, 0xf9a8d4, 0x34d399];
+    const leafMats = leafPalette.map((c) => new THREE.MeshToonMaterial({ color: c, gradientMap: this.grad }));
 
-    const trunkGeo = trunk;
-    const leafGeo = mergeGeometries([c1, c2, c3]);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x2a2018, roughness: 0.95 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x123024, roughness: 0.85, metalness: 0.05 });
+    const flowerGeo = new THREE.SphereGeometry(0.45, 8, 6);
+    const flowerColors = [0xfef08a, 0xf9a8d4, 0xffffff, 0x93c5fd];
+    const flowerMats = flowerColors.map((c) => new THREE.MeshToonMaterial({ color: c, gradientMap: this.grad }));
 
-    const count = 70;
-    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
-    const leaves = new THREE.InstancedMesh(leafGeo, leafMat, count);
-    leaves.castShadow = true;
-    const dummy = new THREE.Object3D();
-    let n = 0;
+    let placed = 0;
     let guard = 0;
-    while (n < count && guard < 800) {
+    while (placed < 130 && guard < 1800) {
       guard++;
-      const s = this.track.sampleAt(Math.random());
+      const u = Math.random();
+      const s = this.track.sampleAt(u);
       const side = Math.random() > 0.5 ? 1 : -1;
-      const dist = 20 + Math.random() * 55;
-      const x = s.p.x + s.l.x * side * dist;
-      const z = s.p.z + s.l.z * side * dist;
-      if (this.distToTrack(x, z) < CONFIG.railOffset + 4) continue;
-      const scale = 0.75 + Math.random() * 0.75;
-      dummy.position.set(x, GROUND_Y, z);
-      dummy.rotation.y = Math.random() * Math.PI * 2;
-      dummy.scale.setScalar(scale);
-      dummy.updateMatrix();
-      trunks.setMatrixAt(n, dummy.matrix);
-      leaves.setMatrixAt(n, dummy.matrix);
-      n++;
-    }
-    trunks.count = leaves.count = n;
-    trunks.instanceMatrix.needsUpdate = true;
-    leaves.instanceMatrix.needsUpdate = true;
-    this.group.add(trunks, leaves);
-  }
+      const dist = 21 + Math.random() * 145;
+      const x = s.p.x + s.l.x * side * dist + (Math.random() - 0.5) * 20;
+      const z = s.p.z + s.l.z * side * dist + (Math.random() - 0.5) * 20;
+      if (this.distToTrack(x, z) < 19) continue;
 
-  _buildRocks() {
-    const geo = new THREE.DodecahedronGeometry(1, 0);
-    const mat = new THREE.MeshStandardMaterial({ color: 0x1c2433, roughness: 0.95, metalness: 0.1, flatShading: true });
-    const count = 40;
-    const inst = new THREE.InstancedMesh(geo, mat, count);
-    inst.castShadow = true;
-    const dummy = new THREE.Object3D();
-    let n = 0;
-    let guard = 0;
-    while (n < count && guard < 500) {
-      guard++;
-      const s = this.track.sampleAt(Math.random());
-      const side = Math.random() > 0.5 ? 1 : -1;
-      const dist = 18 + Math.random() * 50;
-      const x = s.p.x + s.l.x * side * dist;
-      const z = s.p.z + s.l.z * side * dist;
-      if (this.distToTrack(x, z) < CONFIG.railOffset + 2) continue;
-      dummy.position.set(x, GROUND_Y + 0.3, z);
-      dummy.rotation.set(Math.random(), Math.random() * Math.PI, Math.random() * 0.4);
-      dummy.scale.set(1 + Math.random() * 3, 0.6 + Math.random() * 1.6, 1 + Math.random() * 3);
-      dummy.updateMatrix();
-      inst.setMatrixAt(n++, dummy.matrix);
-    }
-    inst.count = n;
-    inst.instanceMatrix.needsUpdate = true;
-    this.group.add(inst);
-  }
+      const tree = new THREE.Group();
+      const sc = 0.85 + Math.random() * 0.9;
+      tree.position.set(x, GROUND_Y, z);
+      tree.scale.setScalar(sc);
 
-  _buildSigns() {
-    // 트랙을 따라 세우는 대형 네온 사인 (성경 테마 문구)
-    const signs = [
-      { u: 0.12, side: 1, dist: 34, text: '빛의 도시', sub: 'CITY OF LIGHT', color: '#3ef2ff' },
-      { u: 0.4, side: -1, dist: 32, text: '말씀', sub: 'THE WORD', color: '#ff3ea5' },
-      { u: 0.62, side: 1, dist: 36, text: '3 LAPS', sub: '세 바퀴', color: '#b6ff5c' },
-      { u: 0.85, side: -1, dist: 33, text: '진리의 길', sub: 'WAY OF TRUTH', color: '#8f7bff' },
-    ];
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x161d2c, metalness: 0.8, roughness: 0.4 });
+      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+      trunk.position.y = 1.6;
+      trunk.castShadow = true;
+      tree.add(trunk);
 
-    for (const s of signs) {
-      const sample = this.track.sampleAt(s.u);
-      const base = sample.p.clone().addScaledVector(sample.l, s.side * s.dist);
-      const g = new THREE.Group();
-      g.position.copy(base).setY(GROUND_Y);
-      g.rotation.y = Math.atan2(sample.t.x, sample.t.z) + (s.side > 0 ? -Math.PI / 2.6 : Math.PI / 2.6);
+      const lmat = leafMats[placed % leafMats.length];
+      const c1 = new THREE.Mesh(leafGeo, lmat);
+      c1.scale.set(2.3, 2.0, 2.3);
+      c1.position.y = 4.2;
+      c1.castShadow = true;
+      const c2 = new THREE.Mesh(leafGeo, lmat);
+      c2.scale.set(1.6, 1.5, 1.6);
+      c2.position.set(1.1, 3.6, 0.6);
+      const c3 = new THREE.Mesh(leafGeo, lmat);
+      c3.scale.set(1.5, 1.4, 1.5);
+      c3.position.set(-1.1, 3.7, -0.5);
+      tree.add(c1, c2, c3);
 
-      const tex = signTexture(s.text, s.sub, s.color);
-      const board = new THREE.Mesh(
-        new THREE.PlaneGeometry(18, 4.5),
-        new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, side: THREE.DoubleSide })
-      );
-      board.position.y = 9.5;
-      g.add(board);
+      this.group.add(tree);
 
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(18.6, 5.1, 0.35), poleMat);
-      frame.position.set(0, 9.5, -0.25);
-      g.add(frame);
-
-      for (const sign of [-1, 1]) {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 8, 8), poleMat);
-        pole.position.set(sign * 6.5, 4, -0.3);
-        g.add(pole);
+      // 나무 옆에 작은 꽃 몇 송이
+      if (placed % 2 === 0) {
+        const fm = flowerMats[placed % flowerMats.length];
+        const fl = new THREE.Mesh(flowerGeo, fm);
+        fl.position.set(x + (Math.random() - 0.5) * 4, GROUND_Y + 0.3, z + (Math.random() - 0.5) * 4);
+        this.group.add(fl);
       }
-      this.group.add(g);
+      placed++;
+    }
+  }
+
+  /** 초원 위 귀여운 양떼(선한 목자 느낌) */
+  _buildSheep() {
+    const woolMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: this.grad });
+    const faceMat = new THREE.MeshToonMaterial({ color: 0x334155, gradientMap: this.grad });
+    const puffGeo = new THREE.SphereGeometry(0.9, 10, 8);
+    const headGeo = new THREE.SphereGeometry(0.5, 10, 8);
+
+    const flockSpots = [0.12, 0.27, 0.52, 0.64, 0.81];
+    flockSpots.forEach((u, idx) => {
+      const s = this.track.sampleAt(u);
+      const side = idx % 2 === 0 ? -1 : 1;
+      const bx = s.p.x + s.l.x * side * 24;
+      const bz = s.p.z + s.l.z * side * 24;
+
+      for (let k = 0; k < 4; k++) {
+        const sx = bx + (Math.random() - 0.5) * 10;
+        const sz = bz + (Math.random() - 0.5) * 10;
+        if (this.distToTrack(sx, sz) < 18) continue;
+
+        const sheep = new THREE.Group();
+        const body = new THREE.Mesh(puffGeo, woolMat);
+        body.scale.set(1.2, 0.95, 1.4);
+        body.position.y = 1.0;
+        const head = new THREE.Mesh(headGeo, faceMat);
+        head.position.set(0, 1.25, 1.05);
+        sheep.add(body, head);
+        sheep.position.set(sx, GROUND_Y, sz);
+        sheep.rotation.y = Math.random() * Math.PI * 2;
+        this.group.add(sheep);
+      }
+    });
+  }
+
+  /** 하늘을 나는 하얀 비둘기 */
+  _buildDoves() {
+    const whiteMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: this.grad });
+    const bodyGeo = new THREE.SphereGeometry(0.6, 8, 6);
+    const wingGeo = new THREE.BoxGeometry(2.4, 0.12, 0.8);
+
+    for (let i = 0; i < 14; i++) {
+      const s = this.track.sampleAt(i / 14);
+      const dove = new THREE.Group();
+      const body = new THREE.Mesh(bodyGeo, whiteMat);
+      body.scale.set(0.8, 0.7, 1.5);
+      const wingL = new THREE.Mesh(wingGeo, whiteMat);
+      wingL.position.set(-1.1, 0.15, 0);
+      wingL.rotation.z = 0.25;
+      const wingR = new THREE.Mesh(wingGeo, whiteMat);
+      wingR.position.set(1.1, 0.15, 0);
+      wingR.rotation.z = -0.25;
+      dove.add(body, wingL, wingR);
+
+      dove.position.set(
+        s.p.x + (Math.random() - 0.5) * 35,
+        16 + Math.random() * 14,
+        s.p.z + (Math.random() - 0.5) * 35
+      );
+      dove.rotation.y = Math.atan2(s.t.x, s.t.z);
+      this.group.add(dove);
+    }
+  }
+
+  /** 귀여운 아침 말씀/응원 표지판 */
+  _buildSigns() {
+    const signs = [
+      { u: 0.12, side: 1, text: '☀️ 좋은 아침! 말씀과 함께 달려요', sub: 'MORNING GRACE RACING', accent: '#38bdf8' },
+      { u: 0.36, side: -1, text: '✝️ 두려워 말라 내가 함께 함이라', sub: '이사야 41:10', accent: '#fbbf24' },
+      { u: 0.62, side: 1, text: '🕊️ 지혜의 길을 달리는 중!', sub: '퀴즈 맞히고 부스터 받자', accent: '#4ade80' },
+      { u: 0.88, side: -1, text: '🌈 끝까지 완주해요 화이팅!', sub: 'BIBLE QUIZ RACING', accent: '#f472b6' },
+    ];
+    const postMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: this.grad });
+
+    for (const item of signs) {
+      const s = this.track.sampleAt(item.u);
+      const group = new THREE.Group();
+      const pos = s.p.clone().addScaledVector(s.l, item.side * 16.5);
+      group.position.set(pos.x, pos.y, pos.z);
+      group.lookAt(s.p.x, s.p.y, s.p.z);
+
+      const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 7.2, 8), postMat);
+      postL.position.set(-4.6, 3.6, 0);
+      const postR = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 7.2, 8), postMat);
+      postR.position.set(4.6, 3.6, 0);
+
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(11.6, 3.1, 0.45),
+        postMat
+      );
+      board.position.set(0, 6.2, 0);
+
+      const face = new THREE.Mesh(
+        new THREE.PlaneGeometry(11.2, 2.8),
+        new THREE.MeshBasicMaterial({ map: signTexture(item.text, item.sub, item.accent) })
+      );
+      face.position.set(0, 6.2, 0.24);
+
+      group.add(postL, postR, board, face);
+      this.group.add(group);
     }
   }
 }

@@ -354,24 +354,42 @@ export class HUD {
       }
     }
 
-    // 플레이어(삼각형)
+    // 플레이어(바라보는 방향이 한눈에 보이는 화살표 + 시야 부채꼴)
     if (player) {
       const p = this.track.worldToMap(player.x, player.z);
       const x = toX(p.x);
       const y = toY(p.y);
       ctx.save();
       ctx.translate(x, y);
-      // 화면 y는 월드 z와 같고, yaw 0은 +z(아래) 방향
-      ctx.rotate(-player.yaw);
+      // 캔버스 +y는 월드 +z, 화살표는 위(-y)를 향하도록 그려져 있으므로 Math.PI - player.yaw 회전
+      ctx.rotate(Math.PI - player.yaw);
+
+      // 앞쪽 시야 부채꼴
+      const fovGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
+      fovGrad.addColorStop(0, 'rgba(255, 232, 102, 0.48)');
+      fovGrad.addColorStop(1, 'rgba(255, 232, 102, 0)');
       ctx.beginPath();
-      ctx.moveTo(0, -7.5);
-      ctx.lineTo(5.4, 5.5);
-      ctx.lineTo(0, 2.6);
-      ctx.lineTo(-5.4, 5.5);
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, 22, -Math.PI / 2 - 0.48, -Math.PI / 2 + 0.48);
       ctx.closePath();
-      ctx.fillStyle = '#b6ff5c';
-      ctx.shadowColor = '#b6ff5c';
-      ctx.shadowBlur = 12;
+      ctx.fillStyle = fovGrad;
+      ctx.fill();
+
+      // 뚜렷한 방향 화살표
+      ctx.beginPath();
+      ctx.moveTo(0, -10.5);
+      ctx.lineTo(6.5, 4.5);
+      ctx.lineTo(2.2, 2.5);
+      ctx.lineTo(2.2, 7.5);
+      ctx.lineTo(-2.2, 7.5);
+      ctx.lineTo(-2.2, 2.5);
+      ctx.lineTo(-6.5, 4.5);
+      ctx.closePath();
+      ctx.fillStyle = '#ffe14d';
+      ctx.strokeStyle = '#1b263b';
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
       ctx.fill();
       ctx.restore();
       ctx.shadowBlur = 0;

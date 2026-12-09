@@ -132,6 +132,7 @@ export class Game {
     // 디버그/스크린샷용 핸들
     window.__racing = this;
 
+    if (this._params.get('view') === 'first') this.cameraRig.setMode('first');
     if (this._params.get('view') === 'third') this.cameraRig.setMode('third');
     if (this._params.get('auto') === '1') {
       setTimeout(() => this.begin(true), 250);
