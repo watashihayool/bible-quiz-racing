@@ -128,31 +128,89 @@
     <div class="screen start-screen" id="start-screen">
       <div class="start-glow" aria-hidden="true"></div>
       <header class="title-block">
-        <p class="eyebrow">BIBLE QUIZ RACING · NIGHT CIRCUIT</p>
+        <p class="eyebrow">BIBLE QUIZ RACING · MORNING GRACE CIRCUIT</p>
         <h1 class="game-title">성경 퀴즈<span>레이싱</span></h1>
-        <p class="game-sub">빛의 도시 서킷 · 3바퀴 · 폭탄 퀴즈를 피해라</p>
+        <p class="game-sub">아침 성경 동산 서킷 · 3바퀴 · 폭탄 퀴즈를 피해라</p>
       </header>
 
       <div class="start-card">
         <div class="start-card-head">
           <span class="dot-live"></span>
-          <span>1차 빌드 (로컬 데모)</span>
-          <span class="build-tag">MILESTONE 1</span>
+          <span>2단계 · 온라인 멀티플레이 준비</span>
+          <span class="build-tag">MILESTONE 2</span>
         </div>
         <ul class="start-list">
           <li><kbd>←</kbd><kbd>→</kbd> 로 좌우 조향 · 자동 전진</li>
           <li><kbd>F</kbd> 아이템 사용 · <kbd>C</kbd> 1인칭 / 3인칭 전환</li>
           <li><kbd>1</kbd>~<kbd>4</kbd> 퀴즈 정답 (10초 제한)</li>
-          <li>트랙을 벗어나면 감속됩니다 · <kbd>R</kbd> 트랙 복귀</li>
+          <li>트랙 이탈 방지 가이드 적용 · <kbd>R</kbd> 트랙 복귀</li>
         </ul>
         <button class="btn-start" id="btn-start">
-          <span>레이스 시작</span>
+          <span>싱글 연습 주행 (AI 3명)</span>
           <i aria-hidden="true">▶</i>
         </button>
-        <p class="start-note">Firebase 실연결·멀티플레이는 다음 단계에서 붙입니다. 지금은 3명의 연습 AI와 달립니다.</p>
+
+        <div class="mp-box" id="mp-box">
+          <div class="mp-divider"><span>온라인 멀티플레이 (최대 20인)</span></div>
+          <div id="mp-auth-out">
+            <button class="btn-google" id="btn-google-login">
+              <span>Google 로그인하고 대기실 열기</span>
+            </button>
+          </div>
+          <div id="mp-auth-in" hidden>
+            <div class="mp-user-bar">
+              <span id="mp-user-name">레이서</span>
+              <button class="btn-mini" id="btn-google-logout">로그아웃</button>
+            </div>
+            <div class="mp-inputs">
+              <input type="text" id="mp-nickname" maxlength="12" placeholder="닉네임 (최대 12자)" />
+              <label class="mp-color-label">카트 색 <input type="color" id="mp-color" value="#38bdf8" /></label>
+            </div>
+            <div class="mp-actions">
+              <button class="btn-mp-host" id="btn-create-room">방 만들기 (운영자)</button>
+              <div class="mp-join-row">
+                <input type="text" id="mp-room-code" maxlength="6" placeholder="방 코드 6자리" />
+                <button class="btn-mp-join" id="btn-join-room">참가</button>
+              </div>
+            </div>
+          </div>
+          <p class="mp-error" id="mp-error" hidden></p>
+        </div>
       </div>
 
-      <footer class="start-foot">© 예닮 레이싱 프로젝트 · Three.js WebGL</footer>
+      <footer class="start-foot">© 예닮 레이싱 프로젝트 · Three.js + Firebase</footer>
+    </div>
+
+    <!-- ───────────────────────── 4×5 대기실 화면 ───────────────────────── -->
+    <div class="screen lobby-screen" id="lobby-screen" hidden>
+      <div class="lobby-card">
+        <div class="lobby-head">
+          <div>
+            <span class="lobby-badge" id="lobby-role-badge">참가자</span>
+            <h2>대기실 · 방 코드 <strong id="lobby-code">------</strong></h2>
+          </div>
+          <div class="lobby-head-right">
+            <span id="lobby-count">0 / 20명</span>
+            <button class="btn-mini" id="btn-lobby-leave">나가기</button>
+          </div>
+        </div>
+
+        <div class="lobby-grid" id="lobby-grid"></div>
+
+        <div class="lobby-foot" id="lobby-player-controls">
+          <button class="btn-start" id="btn-toggle-ready"><span>준비 완료 (READY)</span><i>✓</i></button>
+          <p class="lobby-hint">모든 참가자가 READY가 되면 운영자가 경기를 시작합니다.</p>
+        </div>
+
+        <div class="lobby-foot" id="lobby-host-controls" hidden>
+          <div class="host-bar">
+            <button class="btn-start" id="btn-host-start"><span>경기 시작 (관전 모드)</span><i>▶</i></button>
+            <button class="btn-mini" id="btn-host-pause">일시정지</button>
+            <button class="btn-mini" id="btn-host-end">강제 종료</button>
+          </div>
+          <p class="lobby-hint">운영자는 경기에 직접 참가하지 않고 실시간 순위·진행을 관리합니다.</p>
+        </div>
+      </div>
     </div>
 
     <!-- ───────────────────────── 카운트다운 ───────────────────────── -->

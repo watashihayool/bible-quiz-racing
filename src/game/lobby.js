@@ -1,0 +1,217 @@
+/**
+ * game/lobby.js — Google 로그인 + 방 생성/참가 + 4×5(20슬롯) 대기실 + 운영자 모드 컨트롤러
+ */
+import { room } from '../net/index.js';
+
+export class LobbyController {
+  constructor(game) {
+    this.game = game;
+    this.ready = false;
+    this.lastSnap = null;
+    this.activeMatch = false;
+
+    this.el = {
+      startScreen: document.getElementById('start-screen'),
+      lobbyScreen: document.getElementById('lobby-screen'),
+      authOut: document.getElementById('mp-auth-out'),
+      authIn: document.getElementById('mp-auth-in'),
+      btnLogin: document.getElementById('btn-google-login'),
+      btnLogout: document.getElementById('btn-google-logout'),
+      userName: document.getElementById('mp-user-name'),
+      nickname: document.getElementById('mp-nickname'),
+      color: document.getElementById('mp-color'),
+      btnCreate: document.getElementById('btn-create-room'),
+      btnJoin: document.getElementById('btn-join-room'),
+      roomCodeInput: document.getElementById('mp-room-code'),
+      error: document.getElementById('mp-error'),
+      lobbyCode: document.getElementById('lobby-code'),
+      lobbyRole: document.getElementById('lobby-role-badge'),
+      lobbyCount: document.getElementById('lobby-count'),
+      lobbyGrid: document.getElementById('lobby-grid'),
+      btnLeave: document.getElementById('btn-lobby-leave'),
+      playerControls: document.getElementById('lobby-player-controls'),
+      hostControls: document.getElementById('lobby-host-controls'),
+      btnReady: document.getElementById('btn-toggle-ready'),
+      btnHostStart: document.getElementById('btn-host-start'),
+      btnHostPause: document.getElementById('btn-host-pause'),
+      btnHostEnd: document.getElementById('btn-host-end'),
+    };
+
+    this._bind();
+    this._initAuth();
+  }
+
+  _showError(msg) {
+    if (!this.el.error) return;
+    if (!msg) {
+      this.el.error.hidden = true;
+      this.el.error.textContent = '';
+    } else {
+      this.el.error.hidden = false;
+      this.el.error.textContent = msg;
+    }
+  }
+
+  _initAuth() {
+    try {
+      room.onAuth((user) => {
+        if (user) {
+          this.el.authOut.hidden = true;
+          this.el.authIn.hidden = false;
+          this.el.userName.textContent = `👤 ${user.displayName}`;
+          if (!this.el.nickname.value) {
+            this.el.nickname.value = user.displayName.slice(0, 12);
+          }
+        } else {
+          this.el.authOut.hidden = false;
+          this.el.authIn.hidden = true;
+          this.el.lobbyScreen.hidden = true;
+        }
+      });
+    } catch (e) {
+      this._showError(`Firebase 초기화 안내: ${e.message}`);
+    }
+  }
+
+  _bind() {
+    this.el.btnLogin?.addEventListener('click', async () => {
+      this._showError('');
+      try {
+        await room.signInWithGoogle();
+      } catch (e) {
+        const msg = String(e?.message || e);
+        if (msg.includes('unauthorized-domain')) {
+          this._showError('Firebase 콘솔의 승인된 도메인(watashihayool.github.io) 등록이 필요합니다.');
+        } else {
+          this._showError(`로그인 실패: ${msg}`);
+        }
+      }
+    });
+
+    this.el.btnLogout?.addEventListener('click', async () => {
+      await room.signOutUser();
+    });
+
+    this.el.btnCreate?.addEventListener('click', async () => {
+      this._showError('');
+      try {
+        const code = await room.createRoom({ laps: 3 });
+        this._openLobby(code, true);
+      } catch (e) {
+        this._showError(e.message);
+      }
+    });
+
+    this.el.btnJoin?.addEventListener('click', async () => {
+      this._showError('');
+      try {
+        const res = await room.joinRoom({
+          roomCode: this.el.roomCodeInput.value,
+          nickname: this.el.nickname.value,
+          color: this.el.color.value,
+        });
+        this._openLobby(res.roomCode, res.isHost);
+      } catch (e) {
+        this._showError(e.message);
+      }
+    });
+
+    this.el.btnLeave?.addEventListener('click', async () => {
+      await room.leaveRoom();
+      this.activeMatch = false;
+      this.el.lobbyScreen.hidden = true;
+      this.el.startScreen.hidden = false;
+    });
+
+    this.el.btnReady?.addEventListener('click', async () => {
+      this.ready = !this.ready;
+      this.el.btnReady.querySelector('span').textContent = this.ready ? '준비 취소 (WAIT)' : '준비 완료 (READY)';
+      await room.setReady(this.ready);
+    });
+
+    this.el.btnHostStart?.addEventListener('click', async () => {
+      await room.hostCommand({ type: 'start' });
+    });
+
+    this.el.btnHostPause?.addEventListener('click', async () => {
+      const paused = this.lastSnap?.meta?.state === 'paused';
+      await room.hostCommand({ type: paused ? 'resume' : 'pause' });
+    });
+
+    this.el.btnHostEnd?.addEventListener('click', async () => {
+      await room.hostCommand({ type: 'end' });
+    });
+
+    room.onSnapshot((snap) => this._onSnapshot(snap));
+  }
+
+  _openLobby(code, isHost) {
+    this.ready = false;
+    this.el.startScreen.hidden = true;
+    this.el.lobbyScreen.hidden = false;
+    this.el.lobbyCode.textContent = code;
+    this.el.lobbyRole.textContent = isHost ? '운영자 (HOST)' : '참가자';
+    this.el.playerControls.hidden = isHost;
+    this.el.hostControls.hidden = !isHost;
+  }
+
+  _onSnapshot(snap) {
+    this.lastSnap = snap;
+    const meta = snap.meta || {};
+    const players = snap.players || {};
+    const list = Object.entries(players).map(([uid, p]) => ({ uid, ...p }));
+    const myUid = room.user?.uid;
+
+    // 4×5 = 20 슬롯 렌더링
+    if (this.el.lobbyGrid) {
+      this.el.lobbyCount.textContent = `${list.length} / 20명`;
+      const bySlot = new Map(list.map((p) => [p.slot, p]));
+      let html = '';
+      for (let i = 0; i < 20; i++) {
+        const p = bySlot.get(i);
+        if (!p) {
+          html += `<div class="lobby-slot is-empty"><div class="slot-top"><span>#${i + 1}</span></div><div class="slot-name">빈 자리</div></div>`;
+        } else {
+          const isMe = p.uid === myUid;
+          const cls = ['lobby-slot', isMe ? 'is-me' : '', p.ready ? 'is-ready' : ''].filter(Boolean).join(' ');
+          const kickBtn = room.isHost ? `<button class="slot-kick" data-kick="${p.uid}">강퇴</button>` : '';
+          html += `
+            <div class="${cls}">
+              ${kickBtn}
+              <div class="slot-top"><span>#${i + 1}</span><span class="slot-color" style="background:${p.color || '#38bdf8'}"></span></div>
+              <div class="slot-name">${p.nickname}</div>
+              <div class="slot-state">${p.ready ? 'READY' : 'WAIT'}</div>
+            </div>`;
+        }
+      }
+      this.el.lobbyGrid.innerHTML = html;
+      if (room.isHost) {
+        this.el.lobbyGrid.querySelectorAll('[data-kick]').forEach((btn) => {
+          btn.addEventListener('click', () => room.kickPlayer(btn.dataset.kick));
+        });
+      }
+    }
+
+    // 경기 상태 동기화
+    if (meta.state === 'racing' && !this.activeMatch) {
+      this.activeMatch = true;
+      this.el.lobbyScreen.hidden = true;
+      this.game.startMultiplayer({
+        isHost: room.isHost,
+        myUid,
+        players,
+      });
+    } else if (meta.state === 'paused' && this.activeMatch) {
+      this.game.togglePause(true);
+    } else if (meta.state === 'racing' && this.activeMatch && this.game.state === 'paused') {
+      this.game.togglePause(false);
+    } else if (meta.state === 'finished' && this.activeMatch) {
+      this.activeMatch = false;
+      this.game.finishMultiplayer();
+    }
+
+    if (this.activeMatch) {
+      this.game.syncRemotePlayers(players, myUid);
+    }
+  }
+}

@@ -17,6 +17,8 @@ import { PickupField } from './pickups.js';
 import { QuizManager } from './quiz.js';
 import { ItemSystem, ITEM_TYPES } from './items.js';
 import { GameAudio } from './audio.js';
+import { LobbyController } from './lobby.js';
+import { room } from '../net/index.js';
 
 function fmt(sec) {
   if (!isFinite(sec) || sec <= 0) return '--:--.--';
@@ -111,8 +113,14 @@ export class Game {
     this._slipstreamT = 0;
     this._bumpCooldown = 0;
     this._menuAngle = 0;
+    this.isMultiplayer = false;
+    this.isHostSpectator = false;
+    this.remoteCars = new Map();
+    this._netSyncT = 0;
     this._bindResize();
     this._bindVisibility();
+
+    this.lobby = new LobbyController(this);
 
     // 시작 화면용 카메라 위치
     this._updateMenuCamera(0);
@@ -396,7 +404,22 @@ export class Game {
     }
 
     // 엔진음
-    this.audio.updateEngine(speedRatio, this.car.isBoosting, racing && this.car.stunTimer <= 0);
+    this.audio.updateEngine(speedRatio, this.car.isBoosting, racing && this.car.stunTimer <= 0 && !this.isHostSpectator);
+
+    // 온라인 멀티플레이 상태 전송 (10Hz)
+    if (racing && this.isMultiplayer && !this.isHostSpectator) {
+      this._netSyncT += dt;
+      if (this._netSyncT >= 0.1) {
+        this._netSyncT = 0;
+        room.sendState({
+          lap: Math.max(0, this.car.lap),
+          progress: this.car.progress,
+          lateral: this.car.lateral,
+          speed: this.car.speed,
+          yaw: this.car.yaw,
+        }).catch(() => {});
+      }
+    }
 
     // 자동 성능 조정
     if (!this._fpsChecked && this._fpsFrames > 240 && this._fpsAcc / this._fpsFrames < 42) {
@@ -628,7 +651,73 @@ export class Game {
 
   _bindVisibility() {
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.state === 'racing') this.togglePause(true);
+      if (document.hidden && this.state === 'racing' && !this.isMultiplayer) this.togglePause(true);
     });
+  }
+
+  // ── 2단계: 온라인 멀티플레이 연동 ──────────────────────────────
+  startMultiplayer({ isHost, myUid, players }) {
+    this.isMultiplayer = true;
+    this.isHostSpectator = !!isHost;
+    this._netSyncT = 0;
+    this.audio.init();
+    this.audio.resume();
+    this.hud.showStart(false);
+    this.hud.hideResult();
+    this.hud.setHudVisible(true);
+
+    // 싱글 연습 AI는 숨기고 온라인 참가자 카트만 표시
+    for (const r of this.rivals.rivals) r.group.visible = false;
+
+    const me = players?.[myUid];
+    if (me?.nickname) this.car.name = me.nickname;
+    if (isHost) {
+      this.car.group.visible = false;
+      this.hud.pushEvent('운영자 관전 모드로 경기를 시작합니다!');
+    } else {
+      this.car.group.visible = true;
+    }
+
+    this.syncRemotePlayers(players, myUid);
+    this.startCountdown();
+  }
+
+  syncRemotePlayers(players = {}, myUid = '') {
+    const activeUids = new Set();
+    for (const [uid, p] of Object.entries(players)) {
+      if (uid === myUid) continue;
+      activeUids.add(uid);
+      let rc = this.remoteCars.get(uid);
+      if (!rc) {
+        const hex = parseInt(String(p.color || '#38bdf8').replace('#', ''), 16) || 0x38bdf8;
+        rc = new Car({
+          scene: this.scene,
+          track: this.track,
+          bodyColor: hex,
+          accentColor: 0xffffff,
+          isPlayer: false,
+          name: p.nickname || '레이서',
+        });
+        this.remoteCars.set(uid, rc);
+      }
+      rc.lateral = Number(p.lateral || 0);
+      rc.setProgress(Number(p.progress || 0.986), Number(p.lap || 0));
+      if (typeof p.yaw === 'number') rc.yaw = p.yaw;
+    }
+    for (const [uid, rc] of this.remoteCars.entries()) {
+      if (!activeUids.has(uid)) {
+        this.scene.remove(rc.group);
+        this.remoteCars.delete(uid);
+      }
+    }
+  }
+
+  finishMultiplayer() {
+    this.isMultiplayer = false;
+    this.isHostSpectator = false;
+    for (const rc of this.remoteCars.values()) this.scene.remove(rc.group);
+    this.remoteCars.clear();
+    for (const r of this.rivals.rivals) r.group.visible = true;
+    this.finish();
   }
 }

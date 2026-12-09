@@ -13,7 +13,7 @@ export const CONFIG = {
   roadWidth: 22,             // 도로 폭(m)
   curbWidth: 1.6,
   railOffset: 12.6,
-  trackSamples: 920,
+  trackSamples: 1100,
 
   // ── 차량 물리 ────────────────────────────────────────────
   cruiseSpeed: 44,           // 자동 전진 기본 속도(m/s) ≈ 158km/h
@@ -21,7 +21,7 @@ export const CONFIG = {
   acceleration: 9.5,
   brakeDeceleration: 26,
   steerRate: 1.55,           // 초당 최대 회전(rad)
-  steerResponse: 7.5,        // 조향 입력 평활도
+  steerResponse: 10.5,       // 조향 입력 평활도 (부드러운 반응)
   offroadDrag: 1.0,          // 트랙 밖 감속 없음
   wallBounce: 0,
 

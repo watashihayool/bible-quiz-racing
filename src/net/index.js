@@ -1,75 +1,251 @@
 /**
- * net/index.js — 멀티플레이 네트워크 계층 "계약(contract)"만 정의하는 자리
- *
- * 1차 빌드에서는 실제 연결이 없다. 게임 코드는 이 인터페이스에만 의존하므로,
- * 다음 단계에서 Firebase Realtime Database 구현(RoomClientFirebase)을 끼워 넣으면
- * game/ 코드는 손대지 않고 20인 동기화로 확장된다.
- *
- * ── Realtime Database 구조(제안) ───────────────────────────────
- * rooms/{roomCode}/
- *   meta/        { hostUid, mapId, laps, state: 'lobby'|'ready'|'racing'|'finished', startedAt, serverNow }
- *   players/{uid}/ { nickname, slot, ready, carId, color, lap, progress, lateral, speed, updatedAt }
- *   quiz/        { id, question, choices, startedAt, endsAt, correctIndex(서버 전용), tick }
- *   answers/{uid}/{quizId}/ { choice, at, correct }        ← 서버(보안 규칙/Cloud Functions)만 correct 기록
- *   items/{uid}/ { slots: [type|null, type|null], updatedAt }
- *   events/      { pushId: { type, fromUid, toUid, at } }   ← CHANGE·추월·완주 알림
- *   results/{uid}/ { finishTime, correct, total, rank }
- *
- * ── 원칙 ──────────────────────────────────────────────────────
- * · 위치/입력은 클라이언트가 쓰되, 서버가 속도·랩·아이템 상한을 규칙으로 검증한다.
- * · 퀴즈 정답(correctIndex)은 클라이언트에 절대 먼저 내려보내지 않는다.
- * · CHANGE(위치 교환)는 두 플레이어의 progress를 한 트랜잭션으로 바꿔야 한다.
+ * net/index.js — Firebase Auth + Realtime Database 20인 멀티플레이 클라이언트
  */
+import {
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged,
+} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
+import {
+  ref,
+  set,
+  get,
+  update,
+  remove,
+  push,
+  onValue,
+  onDisconnect,
+  serverTimestamp,
+} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js';
+import { getFirebase, firebaseEnabled } from '../config/firebase.js';
 
-export class NotConnectedError extends Error {
-  constructor(method) {
-    super(`[net] '${method}' — 아직 네트워크에 연결되지 않았습니다(1차 빌드).`);
-    this.name = 'NotConnectedError';
-  }
+function randomRoomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
 }
 
-/**
- * RoomClient 계약.
- * 모든 메서드는 Promise를 돌려주며, 실연결 전에는 NotConnectedError를 던진다.
- */
 export class RoomClient {
-  /** @param {{roomCode: string, user: {uid: string, nickname: string}}} options */
-  constructor(options = {}) {
-    this.options = options;
-    this.connected = false;
-    this.handlers = new Map();
+  constructor() {
+    this.user = null;
+    this.roomCode = null;
+    this.isHost = false;
+    this.unsubRoom = null;
+    this._snapshotCbs = new Set();
   }
 
-  /** Google 로그인 + 방 입장. 다음 단계에서 signInWithPopup(auth, GoogleAuthProvider) */
-  async connect() { throw new NotConnectedError('connect'); }
+  get enabled() {
+    return firebaseEnabled;
+  }
 
-  /** 방에서 나가고 리스너를 해제한다. */
-  async disconnect() { throw new NotConnectedError('disconnect'); }
+  onAuth(cb) {
+    const { auth } = getFirebase();
+    return onAuthStateChanged(auth, (u) => {
+      this.user = u
+        ? {
+            uid: u.uid,
+            displayName: u.displayName || '레이서',
+            photoURL: u.photoURL || '',
+          }
+        : null;
+      cb(this.user);
+    });
+  }
 
-  /** 대기실 슬롯(4×5 = 20) 배정. 서버가 빈 슬롯을 확정한다. */
-  async joinRoom() { throw new NotConnectedError('joinRoom'); }
+  async signInWithGoogle() {
+    const { auth, provider } = getFirebase();
+    const res = await signInWithPopup(auth, provider);
+    const u = res.user;
+    this.user = {
+      uid: u.uid,
+      displayName: u.displayName || '레이서',
+      photoURL: u.photoURL || '',
+    };
+    return this.user;
+  }
 
-  /** READY / WAIT 토글 */
-  async setReady(ready) { throw new NotConnectedError('setReady'); }
+  async signOutUser() {
+    await this.leaveRoom();
+    const { auth } = getFirebase();
+    await signOut(auth);
+    this.user = null;
+  }
 
-  /** 내 차량 상태 전송(10~15Hz 권장). progress는 0..1, lap은 정수. */
-  async sendState(/* {lap, progress, lateral, speed, yaw} */) { throw new NotConnectedError('sendState'); }
+  /** 운영자(Host)로 새 방 생성 — 운영자는 경기에 참가하지 않음 */
+  async createRoom({ laps = 3, mapId = 'morning-grace' } = {}) {
+    if (!this.user) throw new Error('먼저 Google 로그인이 필요합니다.');
+    const { db } = getFirebase();
+    const code = randomRoomCode();
+    const metaRef = ref(db, `rooms/${code}/meta`);
+    await set(metaRef, {
+      hostUid: this.user.uid,
+      hostName: this.user.displayName.slice(0, 12),
+      mapId,
+      laps,
+      state: 'lobby',
+      createdAt: serverTimestamp(),
+    });
+    this.roomCode = code;
+    this.isHost = true;
+    this._subscribeRoom(code);
+    return code;
+  }
 
-  /** 현재 방 스냅샷 구독. cb({meta, players, quiz, events}) */
-  onSnapshot(/* cb */) { throw new NotConnectedError('onSnapshot'); }
+  /** 플레이어로 방 참가 (4×5 = 20 슬롯 자동 배정) */
+  async joinRoom({ roomCode, nickname, color = '#38bdf8' }) {
+    if (!this.user) throw new Error('먼저 Google 로그인이 필요합니다.');
+    const code = String(roomCode || '').trim().toUpperCase();
+    if (!code) throw new Error('방 코드를 입력해 주세요.');
 
-  /** 퀴즈 정답 제출 — 판정은 서버가 하고 결과만 돌려준다. */
-  async submitAnswer(/* {quizId, choice} */) { throw new NotConnectedError('submitAnswer'); }
+    const { db } = getFirebase();
+    const metaSnap = await get(ref(db, `rooms/${code}/meta`));
+    if (!metaSnap.exists()) {
+      throw new Error(`방 코드 '${code}'를 찾을 수 없습니다.`);
+    }
+    const meta = metaSnap.val();
+    this.roomCode = code;
+    this.isHost = meta.hostUid === this.user.uid;
 
-  /** 아이템 사용 요청 — 서버가 슬롯/쿨다운을 검증한 뒤 브로드캐스트한다. */
-  async useItem(/* {itemIndex} */) { throw new NotConnectedError('useItem'); }
+    if (!this.isHost) {
+      const playersSnap = await get(ref(db, `rooms/${code}/players`));
+      const players = playersSnap.val() || {};
+      const usedSlots = new Set(Object.values(players).map((p) => p.slot));
+      let slot = -1;
+      if (players[this.user.uid]) {
+        slot = players[this.user.uid].slot;
+      } else {
+        for (let i = 0; i < 20; i++) {
+          if (!usedSlots.has(i)) {
+            slot = i;
+            break;
+          }
+        }
+      }
+      if (slot < 0) throw new Error('방 정원(20명)이 가득 찼습니다.');
 
-  /** CHANGE 대상 확정(바로 앞 상대) — 서버 트랜잭션 */
-  async requestSwap(/* {targetUid} */) { throw new NotConnectedError('requestSwap'); }
+      const safeNick = (nickname || this.user.displayName || '레이서').trim().slice(0, 12) || '레이서';
+      const playerRef = ref(db, `rooms/${code}/players/${this.user.uid}`);
+      await set(playerRef, {
+        nickname: safeNick,
+        slot,
+        ready: false,
+        carId: 'kart-classic',
+        color,
+        lap: 0,
+        progress: 0.986,
+        lateral: (slot % 4 - 1.5) * 3.0,
+        speed: 0,
+        yaw: Math.PI / 2,
+        updatedAt: Date.now(),
+      });
+      onDisconnect(playerRef).remove();
+    }
 
-  /** 운영자 전용: 경기 시작/일시정지/종료 */
-  async hostCommand(/* {type, payload} */) { throw new NotConnectedError('hostCommand'); }
+    this._subscribeRoom(code);
+    return { roomCode: code, isHost: this.isHost, meta };
+  }
+
+  async leaveRoom() {
+    if (this.unsubRoom) {
+      this.unsubRoom();
+      this.unsubRoom = null;
+    }
+    if (this.roomCode && this.user && !this.isHost) {
+      try {
+        const { db } = getFirebase();
+        await remove(ref(db, `rooms/${this.roomCode}/players/${this.user.uid}`));
+      } catch {
+        // ignore cleanup errors
+      }
+    }
+    this.roomCode = null;
+    this.isHost = false;
+  }
+
+  _subscribeRoom(code) {
+    if (this.unsubRoom) this.unsubRoom();
+    const { db } = getFirebase();
+    const roomRef = ref(db, `rooms/${code}`);
+    this.unsubRoom = onValue(roomRef, (snap) => {
+      const val = snap.val() || {};
+      for (const cb of this._snapshotCbs) cb(val);
+    });
+  }
+
+  onSnapshot(cb) {
+    this._snapshotCbs.add(cb);
+    return () => this._snapshotCbs.delete(cb);
+  }
+
+  async setReady(ready) {
+    if (!this.roomCode || !this.user || this.isHost) return;
+    const { db } = getFirebase();
+    await update(ref(db, `rooms/${this.roomCode}/players/${this.user.uid}`), {
+      ready: !!ready,
+      updatedAt: Date.now(),
+    });
+  }
+
+  async kickPlayer(targetUid) {
+    if (!this.roomCode || !this.isHost) return;
+    const { db } = getFirebase();
+    await remove(ref(db, `rooms/${this.roomCode}/players/${targetUid}`));
+  }
+
+  async hostCommand({ type }) {
+    if (!this.roomCode || !this.isHost) return;
+    const { db } = getFirebase();
+    const metaRef = ref(db, `rooms/${this.roomCode}/meta`);
+    if (type === 'start') {
+      await update(metaRef, { state: 'racing', startedAt: Date.now() });
+    } else if (type === 'pause') {
+      await update(metaRef, { state: 'paused' });
+    } else if (type === 'resume') {
+      await update(metaRef, { state: 'racing' });
+    } else if (type === 'end') {
+      await update(metaRef, { state: 'finished' });
+    } else if (type === 'reset') {
+      await update(metaRef, { state: 'lobby' });
+    }
+  }
+
+  async sendState({ lap, progress, lateral, speed, yaw, finishedAt }) {
+    if (!this.roomCode || !this.user || this.isHost) return;
+    const { db } = getFirebase();
+    const payload = {
+      lap: Math.max(0, lap),
+      progress: Math.max(0, Math.min(0.9999, progress)),
+      lateral: Math.max(-75, Math.min(75, lateral)),
+      speed: Math.max(0, Math.min(89, speed)),
+      yaw: Math.max(-3.14, Math.min(3.14, yaw)),
+      updatedAt: Date.now(),
+    };
+    if (typeof finishedAt === 'number') payload.finishedAt = finishedAt;
+    await update(ref(db, `rooms/${this.roomCode}/players/${this.user.uid}`), payload);
+  }
+
+  async sendEvent({ type, toUid = '' }) {
+    if (!this.roomCode || !this.user) return;
+    const { db } = getFirebase();
+    await push(ref(db, `rooms/${this.roomCode}/events`), {
+      type,
+      fromUid: this.user.uid,
+      toUid,
+      at: Date.now(),
+    });
+  }
+
+  async submitResult({ finishTime, correct, total, rank }) {
+    if (!this.roomCode || !this.user || this.isHost) return;
+    const { db } = getFirebase();
+    await set(ref(db, `rooms/${this.roomCode}/results/${this.user.uid}`), {
+      finishTime,
+      correct,
+      total,
+      rank,
+    });
+  }
 }
 
-/** 기본 인스턴스(오프라인) — main.js가 이 객체를 보관한다. */
 export const room = new RoomClient();

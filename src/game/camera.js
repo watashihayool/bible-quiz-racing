@@ -14,6 +14,7 @@ export class CameraRig {
     this.lookAt = new THREE.Vector3();
     this.shake = 0;
     this.baseFov = 74;
+    this._smoothY = 0;
     this._initialized = false;
   }
 
@@ -59,19 +60,23 @@ export class CameraRig {
       this.camera.rotateZ(car.steerSmooth * -0.03);
     } else {
       const back = 6.9 + speedRatio * 0.9;
-      const desired = pos.clone().add(new THREE.Vector3(0, 3.05, 0)).addScaledVector(forward, -back);
-      desired.addScaledVector(new THREE.Vector3(Math.cos(car.yaw), 0, -Math.sin(car.yaw)), car.steerSmooth * -0.85);
-      const look = pos.clone().add(new THREE.Vector3(0, 1.35, 0)).addScaledVector(forward, 11.5);
+      if (!this._initialized) this._smoothY = pos.y;
+      this._smoothY += (pos.y - this._smoothY) * (1 - Math.exp(-10 * dt));
+      const smoothPos = new THREE.Vector3(pos.x, this._smoothY, pos.z);
+
+      const desired = smoothPos.clone().add(new THREE.Vector3(0, 3.05, 0)).addScaledVector(forward, -back);
+      desired.addScaledVector(new THREE.Vector3(Math.cos(car.yaw), 0, -Math.sin(car.yaw)), car.steerSmooth * -0.75);
+      const look = smoothPos.clone().add(new THREE.Vector3(0, 1.35, 0)).addScaledVector(forward, 11.5);
 
       if (!this._initialized) {
         this.camera.position.copy(desired);
         this.lookAt.copy(look);
         this._initialized = true;
       }
-      this.camera.position.lerp(desired, 1 - Math.exp(-6.5 * dt));
-      this.lookAt.lerp(look, 1 - Math.exp(-9 * dt));
+      this.camera.position.lerp(desired, 1 - Math.exp(-9.5 * dt));
+      this.lookAt.lerp(look, 1 - Math.exp(-12.5 * dt));
       this.camera.lookAt(this.lookAt);
-      this.camera.rotateZ(car.steerSmooth * -0.02);
+      this.camera.rotateZ(car.steerSmooth * -0.018);
     }
 
     // 흔들림

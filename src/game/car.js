@@ -311,6 +311,7 @@ export class Car {
     this.offroad = false;
     this.accelVisual = 0;
     this._wallRoll = 0;
+    this._smoothHeight = 0;
     this.crashed = false;
     this.finished = false;
 
@@ -334,6 +335,7 @@ export class Car {
     this.autoTimer = 0;
     this.offroad = false;
     this._wallRoll = 0;
+    this._smoothHeight = spawn.position.y;
     this.finished = false;
     this.group.visible = true;
     this._placeVisual(0);
@@ -456,17 +458,26 @@ export class Car {
     if (dp < -0.5) this.lap += 1;
     else if (dp > 0.5) this.lap -= 1;
 
-    // ── 트랙 외곽 안전 경계 (벽 충돌·감속 없이 아주 멀리 이탈만 방지) ──
-    const maxWorldLat = 34;
-    if (Math.abs(this.lateral) > maxWorldLat) {
+    // ── 트랙 이탈 방지 (카트라이더/마리오카트식 부드러운 슬라이딩 가드) ──
+    // 답답한 벽 반사나 감속 대신, 경계 밖으로 나가려 할 때 접선 방향으로 자연스럽게 미끄러져 유도한다.
+    const guideLimit = CONFIG.roadWidth / 2 + 1.8; // 11.8m
+    if (Math.abs(this.lateral) > guideLimit) {
       const sign = Math.sign(this.lateral);
       const center = this.track.sampleAt(this.progress);
-      this.position.copy(center.p).addScaledVector(center.l, sign * maxWorldLat);
-      this.lateral = sign * maxWorldLat;
+      this.position.copy(center.p).addScaledVector(center.l, sign * guideLimit);
+      this.lateral = sign * guideLimit;
+
+      // 진행 각도를 트랙 접선(t) 방향으로 부드럽게 정렬 (벽에 걸려 멈추지 않음)
+      const tangentYaw = Math.atan2(center.t.x, center.t.z);
+      let diff = tangentYaw - this.yaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.yaw += diff * Math.min(1, 12 * dt);
+      this._wallRoll += (-sign * 0.04 - this._wallRoll) * Math.min(1, 8 * dt);
     }
 
     this.offroad = false;
-    this._wallRoll *= Math.pow(0.02, dt);
+    this._wallRoll *= Math.pow(0.04, dt);
 
     this._placeVisual(dt);
 
@@ -478,17 +489,23 @@ export class Car {
 
   _placeVisual(dt) {
     const proj = this.track.project(this.position, this.hintIndex);
-    const height = proj.height;
-    const bob = Math.sin(performance.now() * 0.008 + this.speed * 0.02) * Math.min(this.speed / 120, 0.02);
+    const targetH = proj.height;
+    if (dt > 0) {
+      this._smoothHeight += (targetH - this._smoothHeight) * (1 - Math.exp(-16 * dt));
+    } else {
+      this._smoothHeight = targetH;
+    }
+    const height = this._smoothHeight;
+    const bob = Math.sin(performance.now() * 0.008 + this.speed * 0.02) * Math.min(this.speed / 120, 0.018);
 
     this.group.position.set(this.position.x, height + bob, this.position.z);
     this.group.rotation.y = this.yaw;
 
     const speedRatio = Math.min(this.speed / CONFIG.cruiseSpeed, 1.5);
     const roll = this.steerSmooth * speedRatio * 0.085 + (this._wallRoll || 0);
-    const pitch = THREE.MathUtils.clamp(-this.accelVisual * 0.004, -0.045, 0.045) + (this.isBoosting ? 0.012 : 0);
-    this.group.rotation.z = roll;
-    this.group.rotation.x = pitch;
+    const pitch = THREE.MathUtils.clamp(-this.accelVisual * 0.0035, -0.04, 0.04) + (this.isBoosting ? 0.012 : 0);
+    this.group.rotation.z += (roll - this.group.rotation.z) * (dt > 0 ? 1 - Math.exp(-14 * dt) : 1);
+    this.group.rotation.x += (pitch - this.group.rotation.x) * (dt > 0 ? 1 - Math.exp(-12 * dt) : 1);
 
     // 바퀴 회전 + 앞바퀴 조향
     this.wheelSpin += (this.speed / WHEEL_R) * dt;

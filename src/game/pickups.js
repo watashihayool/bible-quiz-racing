@@ -9,15 +9,20 @@ import { ITEM_TYPES } from './items.js';
 import { glowTexture, toonGradient } from './textures.js';
 
 const SPOTS = [
-  { u: 0.055, lat: -5.5 },
-  { u: 0.14, lat: 5.5 },
-  { u: 0.27, lat: 0 },
-  { u: 0.38, lat: -6 },
-  { u: 0.47, lat: 5.5 },
-  { u: 0.6, lat: -2.5 },
-  { u: 0.71, lat: 6 },
-  { u: 0.82, lat: -5.5 },
-  { u: 0.9, lat: 2.5 },
+  { u: 0.045, lat: -5.2 },
+  { u: 0.11, lat: 5.2 },
+  { u: 0.18, lat: 0 },
+  { u: 0.25, lat: -5.5 },
+  { u: 0.33, lat: 5.0 },
+  { u: 0.40, lat: -2.0 },
+  { u: 0.48, lat: 5.2 },
+  { u: 0.56, lat: -4.8 },
+  { u: 0.63, lat: 2.5 },
+  { u: 0.71, lat: -5.2 },
+  { u: 0.78, lat: 5.2 },
+  { u: 0.85, lat: 0 },
+  { u: 0.92, lat: -4.5 },
+  { u: 0.96, lat: 4.5 },
 ];
 
 const BOX_COLORS = ['#38bdf8', '#fbbf24', '#f472b6', '#4ade80'];
