@@ -117,7 +117,9 @@ export class Game {
 
     this._slipstreamT = 0;
     this._bumpCooldown = 0;
-    this._menuAngle = 0;
+    this._menuAngle = 0.55;
+    this._menuDragging = false;
+    this._menuLastX = 0;
     this.isMultiplayer = false;
     this.isHostSpectator = false;
     this.remoteCars = new Map();
@@ -131,10 +133,13 @@ export class Game {
     this._winnerCrossedAt = null;
     this._winnerReplay = null;
     this._replayPlayT = 0;
+    this._replayCut = 0;
+    this._replayBurstDone = false;
     this._spectateIndex = -1; // -1 = 내 차
     this._spectateList = [];
     this._waitTimeoutT = 0;
     this._bindSpectateUI();
+    this._bindMenuDrag();
     this._bindResize();
     this._bindVisibility();
 
@@ -161,13 +166,19 @@ export class Game {
 
   // ── 상태 전환 ────────────────────────────────────────────
   begin(skipLoading = false) {
-    if (this.state !== 'menu' && this.state !== 'finished' && this.state !== 'podium') return;
+    if (this.state !== 'menu' && this.state !== 'custom' && this.state !== 'finished' && this.state !== 'podium') return;
     this.audio.init();
     this.audio.resume();
     this.hud.showStart(false);
     this.hud.hideResult();
     this.hud.setHudVisible(true);
     this.startCountdown();
+  }
+
+  setMenuMode(mode) {
+    if (this.state === 'menu' || this.state === 'custom') {
+      this.state = mode === 'custom' ? 'custom' : 'menu';
+    }
   }
 
   startCountdown() {
@@ -325,7 +336,7 @@ export class Game {
 
     this._updateFps(dt);
 
-    if (this.state === 'menu') {
+    if (this.state === 'menu' || this.state === 'custom') {
       this._updateMenuCamera(dt);
       this.effects.update(dt);
       this.sceneRig.followShadow(this.car.group.position);
@@ -722,6 +733,30 @@ export class Game {
       this._updateSpectateStatus();
     });
     document.getElementById('btn-spec-next')?.addEventListener('click', () => this._cycleSpectate(1));
+    document.getElementById('btn-replay-skip')?.addEventListener('click', () => {
+      if (this.state === 'slowmo_replay') {
+        this._showReplayBanner(false);
+        this._enterPodium();
+      }
+    });
+  }
+
+  _bindMenuDrag() {
+    const onDown = (clientX) => {
+      if (this.state !== 'menu' && this.state !== 'custom') return;
+      this._menuDragging = true;
+      this._menuLastX = clientX;
+    };
+    const onMove = (clientX) => {
+      if (!this._menuDragging) return;
+      const dx = clientX - this._menuLastX;
+      this._menuLastX = clientX;
+      this._menuAngle -= dx * 0.012;
+    };
+    const onUp = () => { this._menuDragging = false; };
+    this.canvas.addEventListener('pointerdown', (e) => onDown(e.clientX));
+    window.addEventListener('pointermove', (e) => onMove(e.clientX));
+    window.addEventListener('pointerup', onUp);
   }
 
   _showSpectateBar(show) {
@@ -729,12 +764,16 @@ export class Game {
     if (bar) bar.hidden = !show;
   }
 
-  _showReplayBanner(show, winnerName = '') {
+  _showReplayBanner(show, winnerName = '', cutText = '') {
     const banner = document.getElementById('replay-banner');
+    const letterbox = document.getElementById('replay-letterbox');
+    if (letterbox) letterbox.hidden = !show;
     if (!banner) return;
     banner.hidden = !show;
     const el = document.getElementById('replay-winner');
+    const cutEl = document.getElementById('replay-cut');
     if (el && winnerName) el.textContent = `${winnerName} 1등 골인!`;
+    if (cutEl) cutEl.textContent = cutText || '';
   }
 
   _getSpectateTargets() {
@@ -861,10 +900,13 @@ export class Game {
       })),
     };
     this._replayBuffer.push(snap);
-    if (this._replayBuffer.length > 140) this._replayBuffer.shift();
+    if (this._replayBuffer.length > 260) this._replayBuffer.shift();
 
-    if (this._winnerCrossedAt !== null && !this._winnerReplay && this.raceTime - this._winnerCrossedAt >= 0.65) {
-      this._winnerReplay = this._replayBuffer.slice(-110);
+    // 1등 도착 3.0초 전 ~ 통과 0.75초 후까지 저장
+    if (this._winnerCrossedAt !== null && !this._winnerReplay && this.raceTime - this._winnerCrossedAt >= 0.75) {
+      const fromT = this._winnerCrossedAt - 3.0;
+      const sliced = this._replayBuffer.filter((f) => f.t >= fromT);
+      this._winnerReplay = sliced.length >= 6 ? sliced : this._replayBuffer.slice(-130);
     }
   }
 
@@ -880,13 +922,45 @@ export class Game {
     }
   }
 
+  _getReplayCutSpec(cutIdx) {
+    const frames = this._winnerReplay;
+    const startT = frames[0].t;
+    const endT = frames[frames.length - 1].t;
+    const crossT = this._winnerCrossedAt ?? (endT - 0.65);
+
+    if (cutIdx === 0) {
+      return {
+        from: startT,
+        to: Math.max(startT + 0.8, crossT - 0.45),
+        speed: 0.78,
+        label: 'CUT 1/3 · 도착 3초 전 추격 앵글',
+      };
+    }
+    if (cutIdx === 1) {
+      return {
+        from: Math.max(startT, crossT - 1.35),
+        to: Math.min(endT, crossT + 0.55),
+        speed: 0.28,
+        label: 'CUT 2/3 · 피니시 로우앵글 슬로우모션',
+      };
+    }
+    return {
+      from: Math.max(startT, crossT - 0.9),
+      to: endT,
+      speed: 0.36,
+      label: 'CUT 3/3 · 정면 클로즈업 하이라이트',
+    };
+  }
+
   _startSlowmoReplay() {
     this._showSpectateBar(false);
     this.hud.setHudVisible(false);
     this.audio.updateEngine(0, false, false);
 
     if (!this._winnerReplay && this._replayBuffer.length > 8) {
-      this._winnerReplay = this._replayBuffer.slice(-110);
+      const crossT = this._winnerCrossedAt ?? this._replayBuffer[this._replayBuffer.length - 1].t;
+      const sliced = this._replayBuffer.filter((f) => f.t >= crossT - 3.0);
+      this._winnerReplay = sliced.length >= 6 ? sliced : this._replayBuffer.slice(-130);
     }
     if (!this._winnerReplay || this._winnerReplay.length < 4) {
       this._enterPodium();
@@ -894,19 +968,28 @@ export class Game {
     }
 
     this.state = 'slowmo_replay';
+    this._replayCut = 0;
     this._replayPlayT = 0;
-    this._showReplayBanner(true, this._winnerName || '1위');
+    this._replayBurstDone = false;
+    const spec = this._getReplayCutSpec(0);
+    this._showReplayBanner(true, this._winnerName || '1위', spec.label);
   }
 
   _updateSlowmoReplay(dt) {
-    // 0.34x 슬로우모션 재생 (총 3.4초 내외)
-    this._replayPlayT += dt * 0.34;
+    const spec = this._getReplayCutSpec(this._replayCut);
+    this._replayPlayT += dt * spec.speed;
     const frames = this._winnerReplay;
-    const startT = frames[0].t;
-    const endT = frames[frames.length - 1].t;
-    const curT = startT + this._replayPlayT;
+    const curT = spec.from + this._replayPlayT;
 
-    if (curT >= endT || this._replayPlayT > 4.0) {
+    if (curT >= spec.to) {
+      if (this._replayCut < 2) {
+        this._replayCut++;
+        this._replayPlayT = 0;
+        this._replayBurstDone = false;
+        const nextSpec = this._getReplayCutSpec(this._replayCut);
+        this._showReplayBanner(true, this._winnerName || '1위', nextSpec.label);
+        return;
+      }
       this._showReplayBanner(false);
       this._enterPodium();
       return;
@@ -932,7 +1015,10 @@ export class Game {
       const b = f1.cars.find((x) => x.id === r.id);
       if (a && b) {
         r.car.group.position.lerpVectors(a.pos, b.pos, alpha);
-        r.car.group.rotation.y = a.yaw + (b.yaw - a.yaw) * alpha;
+        let dy = b.yaw - a.yaw;
+        while (dy > Math.PI) dy -= Math.PI * 2;
+        while (dy < -Math.PI) dy += Math.PI * 2;
+        r.car.group.rotation.y = a.yaw + dy * alpha;
         r.car.group.visible = true;
         if (r.id === this._winnerId) {
           winnerPos = r.car.group.position.clone();
@@ -944,11 +1030,45 @@ export class Game {
     if (winnerPos) {
       const fwd = new THREE.Vector3(Math.sin(winnerYaw), 0, Math.cos(winnerYaw));
       const side = new THREE.Vector3(Math.cos(winnerYaw), 0, -Math.sin(winnerYaw));
-      const camPos = winnerPos.clone().addScaledVector(fwd, 9.5).addScaledVector(side, 4.8).add(new THREE.Vector3(0, 3.6, 0));
-      this.camera.position.lerp(camPos, 1 - Math.exp(-10 * dt));
-      this.camera.lookAt(winnerPos.clone().add(new THREE.Vector3(0, 1.1, 0)));
-      this.camera.fov = 52;
+      const ratio = Math.min(1, Math.max(0, (curT - spec.from) / Math.max(0.1, spec.to - spec.from)));
+
+      let camPos;
+      let lookTarget = winnerPos.clone().add(new THREE.Vector3(0, 1.05, 0));
+      let targetFov = 50;
+
+      if (this._replayCut === 0) {
+        // CUT 1: 높은 헬리캠에서 빠르게 줌인하며 내려오는 추격 앵글
+        const backDist = 11.5 - ratio * 4.5;
+        const height = 6.2 - ratio * 2.8;
+        const sideOff = -4.2 + ratio * 6.2;
+        camPos = winnerPos.clone().addScaledVector(fwd, -backDist).addScaledVector(side, sideOff).add(new THREE.Vector3(0, height, 0));
+        targetFov = 56 - ratio * 8;
+        this.camera.position.lerp(camPos, 1 - Math.exp(-9 * dt));
+      } else if (this._replayCut === 1) {
+        // CUT 2: 결승선 노면 로우앵글 드라마틱 슬로우모션
+        const sideOff = 5.4 - ratio * 1.4;
+        const fwdOff = 6.8 - ratio * 5.2;
+        camPos = winnerPos.clone().addScaledVector(fwd, fwdOff).addScaledVector(side, sideOff).add(new THREE.Vector3(0, 1.35 + ratio * 0.7, 0));
+        targetFov = 46;
+        this.camera.position.lerp(camPos, 1 - Math.exp(-8 * dt));
+        if (!this._replayBurstDone && this._winnerCrossedAt && curT >= this._winnerCrossedAt) {
+          this._replayBurstDone = true;
+          this.effects.pickup(winnerPos, 0xfacc15);
+        }
+      } else {
+        // CUT 3: 정면 클로즈업 하이라이트 (카메라를 향해 돌진!)
+        const fwdOff = 8.4 - ratio * 3.8;
+        const sideOff = -2.8 + ratio * 4.0;
+        camPos = winnerPos.clone().addScaledVector(fwd, fwdOff).addScaledVector(side, sideOff).add(new THREE.Vector3(0, 2.0, 0));
+        lookTarget = winnerPos.clone().add(new THREE.Vector3(0, 1.15, 0));
+        targetFov = 44;
+        this.camera.position.lerp(camPos, 1 - Math.exp(-10 * dt));
+      }
+
+      this.camera.lookAt(lookTarget);
+      this.camera.fov = targetFov;
       this.camera.updateProjectionMatrix();
+      this.effects.update(dt);
       this.sceneRig.followShadow(winnerPos);
     }
   }
@@ -1033,25 +1153,26 @@ export class Game {
     });
   }
 
-  // ── 메뉴 카메라 (커마 시 내 카트 & 캐릭터를 화면 왼쪽에 선명하게 클로즈업) ──
+  // ── 메뉴/커마 카메라 (내 카트 & 캐릭터를 화면 왼쪽에 선명하게 클로즈업) ──
   _updateMenuCamera(dt) {
-    this._menuAngle += dt * 0.36;
+    if (!this._menuDragging) this._menuAngle += dt * 0.36;
     const target = this.car.group.position;
-    const r = 5.4;
+    const isCustom = this.state === 'custom';
+    const r = isCustom ? 4.55 : 5.4;
     const x = target.x + Math.cos(this._menuAngle) * r;
     const z = target.z + Math.sin(this._menuAngle) * r;
-    const camY = target.y + 2.05 + Math.sin(this._menuAngle * 0.8) * 0.22;
+    const camY = target.y + (isCustom ? 1.85 : 2.05) + Math.sin(this._menuAngle * 0.8) * 0.18;
     this.camera.position.set(x, camY, z);
 
-    // 카트가 화면 왼쪽에 보이도록 카메라 시선점을 오른쪽으로 약간 이동
+    // 카트가 화면 왼쪽에 보이도록 카메라 시선점을 오른쪽으로 이동
     const toTargetX = target.x - x;
     const toTargetZ = target.z - z;
     const len = Math.hypot(toTargetX, toTargetZ) || 1;
     const rightX = -toTargetZ / len;
     const rightZ = toTargetX / len;
-    const shift = window.innerWidth > 860 ? 1.55 : 0;
-    this.camera.lookAt(target.x + rightX * shift, target.y + 1.0, target.z + rightZ * shift);
-    this.camera.fov = 50;
+    const shift = window.innerWidth > 860 ? (isCustom ? 1.75 : 1.55) : 0;
+    this.camera.lookAt(target.x + rightX * shift, target.y + 0.95, target.z + rightZ * shift);
+    this.camera.fov = isCustom ? 48 : 50;
     this.camera.updateProjectionMatrix();
   }
 

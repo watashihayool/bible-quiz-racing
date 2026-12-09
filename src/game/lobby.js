@@ -1,9 +1,10 @@
 /**
- * game/lobby.js — Google 로그인 + 방 생성/참가 + 4×5(20슬롯) 대기실 + 운영자 모드 컨트롤러
+ * game/lobby.js — Google 로그인 + 방 생성/참가 + 4×5(20슬롯) 대기실 + 전용 커스터마이징 화면 컨트롤러
  */
 import * as THREE from 'three';
 import { room } from '../net/index.js';
 import { createCarModel } from './car.js';
+import { SHAPE_LIST, CHAR_LIST, ACC_LIST, generateCustomThumbnails } from './customThumbnails.js';
 
 export class LobbyController {
   constructor(game) {
@@ -11,9 +12,18 @@ export class LobbyController {
     this.ready = false;
     this.lastSnap = null;
     this.activeMatch = false;
+    this._customReturnTo = 'start';
+
+    this.custom = {
+      bodyShape: 'classic',
+      character: 'helmet',
+      accessory: 'none',
+      color: '#2bd2ff',
+    };
 
     this.el = {
       startScreen: document.getElementById('start-screen'),
+      customScreen: document.getElementById('custom-screen'),
       lobbyScreen: document.getElementById('lobby-screen'),
       authOut: document.getElementById('mp-auth-out'),
       authIn: document.getElementById('mp-auth-in'),
@@ -21,15 +31,15 @@ export class LobbyController {
       btnLogout: document.getElementById('btn-google-logout'),
       userName: document.getElementById('mp-user-name'),
       nickname: document.getElementById('mp-nickname'),
-      customShape: document.getElementById('custom-shape'),
-      customChar: document.getElementById('custom-char'),
-      customAcc: document.getElementById('custom-acc'),
+      btnOpenCustom: document.getElementById('btn-open-custom'),
+      btnLobbyCustom: document.getElementById('btn-lobby-custom'),
+      btnCustomSave: document.getElementById('btn-custom-save'),
+      customSummary: document.getElementById('custom-summary-text'),
+      shapeGrid: document.getElementById('custom-shape-grid'),
+      charGrid: document.getElementById('custom-char-grid'),
+      accGrid: document.getElementById('custom-acc-grid'),
       customColor: document.getElementById('custom-color'),
       customSwatches: document.getElementById('custom-swatches'),
-      lobbyShape: document.getElementById('lobby-shape'),
-      lobbyChar: document.getElementById('lobby-char'),
-      lobbyAcc: document.getElementById('lobby-acc'),
-      lobbyColor: document.getElementById('lobby-color'),
       lobbyPreview: document.getElementById('lobby-preview'),
       btnCreate: document.getElementById('btn-create-room'),
       btnJoin: document.getElementById('btn-join-room'),
@@ -48,9 +58,58 @@ export class LobbyController {
       btnHostEnd: document.getElementById('btn-host-end'),
     };
 
+    this._buildCustomGrids();
     this._bind();
     this._initAuth();
     this._initPreview();
+    this._applyCustomization();
+  }
+
+  _buildCustomGrids() {
+    const thumbs = generateCustomThumbnails();
+    const renderCards = (container, list, imgMap, key) => {
+      if (!container) return;
+      container.innerHTML = list.map((item) => {
+        const src = imgMap[item.id] || '';
+        const active = this.custom[key] === item.id ? 'is-active' : '';
+        return `
+          <button type="button" class="custom-thumb-card ${active}" data-key="${key}" data-val="${item.id}">
+            ${src ? `<img src="${src}" alt="${item.label}" />` : ''}
+            <span>${item.label}</span>
+          </button>`;
+      }).join('');
+
+      container.querySelectorAll('.custom-thumb-card').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.custom[key] = btn.dataset.val;
+          container.querySelectorAll('.custom-thumb-card').forEach((b) => b.classList.remove('is-active'));
+          btn.classList.add('is-active');
+          this._applyCustomization();
+        });
+      });
+    };
+
+    renderCards(this.el.shapeGrid, SHAPE_LIST, thumbs.shapes, 'bodyShape');
+    renderCards(this.el.charGrid, CHAR_LIST, thumbs.chars, 'character');
+    renderCards(this.el.accGrid, ACC_LIST, thumbs.accs, 'accessory');
+  }
+
+  _openCustomScreen(returnTo) {
+    this._customReturnTo = returnTo;
+    if (this.el.startScreen) this.el.startScreen.hidden = true;
+    if (this.el.lobbyScreen) this.el.lobbyScreen.hidden = true;
+    if (this.el.customScreen) this.el.customScreen.hidden = false;
+    this.game.setMenuMode('custom');
+  }
+
+  _closeCustomScreen() {
+    if (this.el.customScreen) this.el.customScreen.hidden = true;
+    this.game.setMenuMode('menu');
+    if (this._customReturnTo === 'lobby' && !this.activeMatch) {
+      if (this.el.lobbyScreen) this.el.lobbyScreen.hidden = false;
+    } else {
+      if (this.el.startScreen) this.el.startScreen.hidden = false;
+    }
   }
 
   _initPreview() {
@@ -92,7 +151,7 @@ export class LobbyController {
     if (!this._preview) return;
     const { holder } = this._preview;
     while (holder.children.length) holder.remove(holder.children[0]);
-    const c = this._getCustomization();
+    const c = this.custom;
     const hex = parseInt(c.color.replace('#', ''), 16) || 0x2bd2ff;
     const m = createCarModel({
       bodyColor: hex,
@@ -147,27 +206,11 @@ export class LobbyController {
   }
 
   _getCustomization() {
-    return {
-      bodyShape: this.el.customShape?.value || 'classic',
-      character: this.el.customChar?.value || 'helmet',
-      accessory: this.el.customAcc?.value || 'none',
-      color: this.el.customColor?.value || '#2bd2ff',
-    };
+    return { ...this.custom };
   }
 
-  _applyCustomization(fromLobby = false) {
-    if (fromLobby) {
-      if (this.el.customShape && this.el.lobbyShape) this.el.customShape.value = this.el.lobbyShape.value;
-      if (this.el.customChar && this.el.lobbyChar) this.el.customChar.value = this.el.lobbyChar.value;
-      if (this.el.customAcc && this.el.lobbyAcc) this.el.customAcc.value = this.el.lobbyAcc.value;
-      if (this.el.customColor && this.el.lobbyColor) this.el.customColor.value = this.el.lobbyColor.value;
-    } else {
-      if (this.el.lobbyShape && this.el.customShape) this.el.lobbyShape.value = this.el.customShape.value;
-      if (this.el.lobbyChar && this.el.customChar) this.el.lobbyChar.value = this.el.customChar.value;
-      if (this.el.lobbyAcc && this.el.customAcc) this.el.lobbyAcc.value = this.el.customAcc.value;
-      if (this.el.lobbyColor && this.el.customColor) this.el.lobbyColor.value = this.el.customColor.value;
-    }
-    const c = this._getCustomization();
+  _applyCustomization() {
+    const c = this.custom;
     const hex = parseInt(c.color.replace('#', ''), 16) || 0x2bd2ff;
     this.game.setCustomization({
       bodyColor: hex,
@@ -175,6 +218,14 @@ export class LobbyController {
       character: c.character,
       accessory: c.accessory,
     });
+
+    if (this.el.customSummary) {
+      const s = SHAPE_LIST.find((x) => x.id === c.bodyShape)?.label || c.bodyShape;
+      const ch = CHAR_LIST.find((x) => x.id === c.character)?.label || c.character;
+      const a = ACC_LIST.find((x) => x.id === c.accessory)?.label || c.accessory;
+      this.el.customSummary.textContent = `${s} · ${ch} · ${a}`;
+    }
+
     this._updatePreviewModel();
     if (room.roomCode && !room.isHost) {
       room.updateCustomization(c).catch(() => {});
@@ -182,16 +233,20 @@ export class LobbyController {
   }
 
   _bind() {
-    this.el.customShape?.addEventListener('change', () => this._applyCustomization(false));
-    this.el.customChar?.addEventListener('change', () => this._applyCustomization(false));
-    this.el.customAcc?.addEventListener('change', () => this._applyCustomization(false));
-    this.el.customColor?.addEventListener('input', () => this._applyCustomization(false));
-    this.el.lobbyShape?.addEventListener('change', () => this._applyCustomization(true));
-    this.el.lobbyChar?.addEventListener('change', () => this._applyCustomization(true));
-    this.el.lobbyAcc?.addEventListener('change', () => this._applyCustomization(true));
-    this.el.lobbyColor?.addEventListener('input', () => this._applyCustomization(true));
+    this.el.btnOpenCustom?.addEventListener('click', () => this._openCustomScreen('start'));
+    this.el.btnLobbyCustom?.addEventListener('click', () => this._openCustomScreen('lobby'));
+    this.el.btnCustomSave?.addEventListener('click', () => {
+      this._applyCustomization();
+      this._closeCustomScreen();
+    });
+
+    this.el.customColor?.addEventListener('input', () => {
+      this.custom.color = this.el.customColor.value;
+      this._applyCustomization();
+    });
     this.el.customSwatches?.querySelectorAll('[data-col]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        this.custom.color = btn.dataset.col;
         if (this.el.customColor) this.el.customColor.value = btn.dataset.col;
         this._applyCustomization();
       });
@@ -288,7 +343,6 @@ export class LobbyController {
     const list = Object.entries(players).map(([uid, p]) => ({ uid, ...p }));
     const myUid = room.user?.uid;
 
-    // 4×5 = 20 슬롯 렌더링
     if (this.el.lobbyGrid) {
       this.el.lobbyCount.textContent = `${list.length} / 20명`;
       const bySlot = new Map(list.map((p) => [p.slot, p]));
@@ -322,10 +376,10 @@ export class LobbyController {
       }
     }
 
-    // 경기 상태 동기화
     if (meta.state === 'racing' && !this.activeMatch) {
       this.activeMatch = true;
       this.el.lobbyScreen.hidden = true;
+      this.el.customScreen.hidden = true;
       this.game.startMultiplayer({
         isHost: room.isHost,
         myUid,

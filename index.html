@@ -120,10 +120,16 @@
         </div>
       </div>
 
-      <!-- 1등 슬로우모션 리플레이 배너 -->
+      <!-- 1등 슬로우모션 리플레이 시네마 레터박스 + REPLAY >> 배너 -->
+      <div class="replay-letterbox" id="replay-letterbox" hidden aria-hidden="true">
+        <div class="lb-top"></div>
+        <div class="lb-bottom"></div>
+      </div>
       <div class="replay-banner" id="replay-banner" hidden>
-        <span>🎬 1등 피니시 슬로우모션</span>
+        <span class="replay-tag"><i class="rec-dot"></i>REPLAY &gt;&gt;</span>
         <strong id="replay-winner">1위</strong>
+        <span class="replay-cut" id="replay-cut">CUT 1/3</span>
+        <button type="button" class="replay-skip" id="btn-replay-skip">건너뛰기 ▸</button>
       </div>
 
       <!-- 피격/부스트 색 오버레이 -->
@@ -151,60 +157,12 @@
           <span class="dot-live"></span>
           <span>온라인 멀티플레이 · 싱글 연습</span>
         </div>
-        <div class="custom-box" id="custom-box">
-          <div class="custom-title">내 카트 &amp; 캐릭터 꾸미기</div>
-          <div class="custom-grid">
-            <label>자동차 모양
-              <select id="custom-shape">
-                <option value="classic">동글 클래식</option>
-                <option value="sport">스피드 스포츠</option>
-                <option value="jeep">몬스터 버기</option>
-                <option value="formula">F1 포뮬러</option>
-                <option value="truck">미니 트럭</option>
-                <option value="rocket">로켓 셔틀</option>
-              </select>
-            </label>
-            <label>캐릭터
-              <select id="custom-char">
-                <option value="helmet">헬멧 레이서</option>
-                <option value="bunny">토끼 귀</option>
-                <option value="crown">금빛 왕관</option>
-                <option value="angel">천사 링</option>
-                <option value="cat">고양이 귀</option>
-                <option value="bear">곰돌이</option>
-                <option value="wizard">마법사</option>
-              </select>
-            </label>
-            <label>악세사리
-              <select id="custom-acc">
-                <option value="none">없음</option>
-                <option value="wing">천사 날개</option>
-                <option value="flag">응원 깃발</option>
-                <option value="halo">골드 링</option>
-                <option value="antenna">별 안테나</option>
-                <option value="balloon">풍선 다발</option>
-                <option value="cape">히어로 망토</option>
-                <option value="rainbow">무지개 꼬리</option>
-              </select>
-            </label>
-            <label>자동차 색
-              <div class="custom-color-wrap">
-                <div class="custom-swatches" id="custom-swatches">
-                  <button type="button" data-col="#2bd2ff" style="background:#2bd2ff" aria-label="스카이"></button>
-                  <button type="button" data-col="#fb7185" style="background:#fb7185" aria-label="코랄"></button>
-                  <button type="button" data-col="#facc15" style="background:#facc15" aria-label="골드"></button>
-                  <button type="button" data-col="#4ade80" style="background:#4ade80" aria-label="민트"></button>
-                  <button type="button" data-col="#a78bfa" style="background:#a78bfa" aria-label="라벤더"></button>
-                  <button type="button" data-col="#fb923c" style="background:#fb923c" aria-label="오렌지"></button>
-                  <button type="button" data-col="#2dd4bf" style="background:#2dd4bf" aria-label="틸"></button>
-                  <button type="button" data-col="#f472b6" style="background:#f472b6" aria-label="핑크"></button>
-                  <button type="button" data-col="#ef4444" style="background:#ef4444" aria-label="레드"></button>
-                  <button type="button" data-col="#f8fafc" style="background:#f8fafc" aria-label="화이트"></button>
-                </div>
-                <input type="color" id="custom-color" value="#2bd2ff" title="직접 색 고르기" />
-              </div>
-            </label>
+        <div class="custom-launch-box">
+          <div class="custom-launch-info">
+            <span class="custom-launch-label">내 카트 · 캐릭터</span>
+            <strong id="custom-summary-text">동글 클래식 · 헬멧 레이서 · 없음</strong>
           </div>
+          <button type="button" class="btn-open-custom" id="btn-open-custom">🎨 커스터마이징</button>
         </div>
 
         <button class="btn-start" id="btn-start">
@@ -242,6 +200,57 @@
       <footer class="start-foot">© 예닮 레이싱 프로젝트 · Three.js + Firebase</footer>
     </div>
 
+    <!-- ───────────────────────── 전용 커스터마이징 화면 ───────────────────────── -->
+    <div class="screen custom-screen" id="custom-screen" hidden>
+      <div class="custom-stage-hint">↔ 왼쪽 화면을 드래그해서 360° 둘러보세요</div>
+      <div class="custom-panel">
+        <div class="custom-panel-head">
+          <h2>🎨 내 카트 커스터마이징</h2>
+          <span class="custom-panel-sub">마음에 드는 조합을 고르고 저장하세요</span>
+        </div>
+
+        <div class="custom-sections">
+          <section class="custom-sec">
+            <div class="custom-sec-title">자동차</div>
+            <div class="custom-thumb-grid cols-3" id="custom-shape-grid"></div>
+          </section>
+
+          <section class="custom-sec">
+            <div class="custom-sec-title">캐릭터</div>
+            <div class="custom-thumb-grid cols-4" id="custom-char-grid"></div>
+          </section>
+
+          <section class="custom-sec">
+            <div class="custom-sec-title">악세사리</div>
+            <div class="custom-thumb-grid cols-4" id="custom-acc-grid"></div>
+          </section>
+
+          <section class="custom-sec">
+            <div class="custom-sec-title">자동차 색</div>
+            <div class="custom-color-wrap">
+              <div class="custom-swatches" id="custom-swatches">
+                <button type="button" data-col="#2bd2ff" style="background:#2bd2ff" aria-label="스카이"></button>
+                <button type="button" data-col="#fb7185" style="background:#fb7185" aria-label="코랄"></button>
+                <button type="button" data-col="#facc15" style="background:#facc15" aria-label="골드"></button>
+                <button type="button" data-col="#4ade80" style="background:#4ade80" aria-label="민트"></button>
+                <button type="button" data-col="#a78bfa" style="background:#a78bfa" aria-label="라벤더"></button>
+                <button type="button" data-col="#fb923c" style="background:#fb923c" aria-label="오렌지"></button>
+                <button type="button" data-col="#2dd4bf" style="background:#2dd4bf" aria-label="틸"></button>
+                <button type="button" data-col="#f472b6" style="background:#f472b6" aria-label="핑크"></button>
+                <button type="button" data-col="#ef4444" style="background:#ef4444" aria-label="레드"></button>
+                <button type="button" data-col="#f8fafc" style="background:#f8fafc" aria-label="화이트"></button>
+              </div>
+              <input type="color" id="custom-color" value="#2bd2ff" title="직접 색 고르기" />
+            </div>
+          </section>
+        </div>
+
+        <div class="custom-panel-foot">
+          <button type="button" class="btn-custom-save" id="btn-custom-save">저장하기 ✓</button>
+        </div>
+      </div>
+    </div>
+
     <!-- ───────────────────────── 4×5 대기실 화면 ───────────────────────── -->
     <div class="screen lobby-screen" id="lobby-screen" hidden>
       <div class="lobby-card">
@@ -262,34 +271,7 @@
           <div class="lobby-custom-wrap">
             <canvas id="lobby-preview" width="170" height="112" aria-label="내 카트 미리보기"></canvas>
             <div class="lobby-custom-bar" id="lobby-custom-bar">
-              <select id="lobby-shape" title="자동차 모양">
-                <option value="classic">동글 클래식</option>
-                <option value="sport">스피드 스포츠</option>
-                <option value="jeep">몬스터 버기</option>
-                <option value="formula">F1 포뮬러</option>
-                <option value="truck">미니 트럭</option>
-                <option value="rocket">로켓 셔틀</option>
-              </select>
-              <select id="lobby-char" title="캐릭터">
-                <option value="helmet">헬멧 레이서</option>
-                <option value="bunny">토끼 귀</option>
-                <option value="crown">금빛 왕관</option>
-                <option value="angel">천사 링</option>
-                <option value="cat">고양이 귀</option>
-                <option value="bear">곰돌이</option>
-                <option value="wizard">마법사</option>
-              </select>
-              <select id="lobby-acc" title="악세사리">
-                <option value="none">악세사리 없음</option>
-                <option value="wing">천사 날개</option>
-                <option value="flag">응원 깃발</option>
-                <option value="halo">골드 링</option>
-                <option value="antenna">별 안테나</option>
-                <option value="balloon">풍선 다발</option>
-                <option value="cape">히어로 망토</option>
-                <option value="rainbow">무지개 꼬리</option>
-              </select>
-              <input type="color" id="lobby-color" value="#2bd2ff" title="자동차 색" />
+              <button type="button" class="btn-open-custom" id="btn-lobby-custom">🎨 커스터마이징</button>
             </div>
           </div>
           <button class="btn-start" id="btn-toggle-ready"><span>준비 완료 (READY)</span><i>✓</i></button>
