@@ -18,6 +18,9 @@ class Rival {
     this.track = track;
     this.name = setup.name;
     this.color = setup.color;
+    this.bodyShape = setup.bodyShape || 'classic';
+    this.character = setup.character || 'helmet';
+    this.accessory = setup.accessory || 'none';
     this.cssColor = '#' + setup.color.toString(16).padStart(6, '0');
     this.lane = setup.lane;
     this.baseSpeed = setup.speed;

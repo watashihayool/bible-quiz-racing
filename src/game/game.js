@@ -747,7 +747,7 @@ export class Game {
     }
     return this.rivals.rivals.map((r) => ({
       name: `AI · ${r.name}`,
-      car: r.car,
+      car: r,
       finished: r.lap >= CONFIG.laps,
     }));
   }
@@ -787,7 +787,8 @@ export class Game {
       return;
     }
     const pos = target.group.position;
-    const fwd = new THREE.Vector3(Math.sin(target.yaw), 0, Math.cos(target.yaw));
+    const yaw = target.yaw ?? target.group.rotation.y;
+    const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
     const desired = pos.clone().add(new THREE.Vector3(0, 3.2, 0)).addScaledVector(fwd, -7.4);
     const look = pos.clone().add(new THREE.Vector3(0, 1.35, 0)).addScaledVector(fwd, 10);
     this.camera.position.lerp(desired, 1 - Math.exp(-8 * dt));
@@ -834,10 +835,10 @@ export class Game {
         out.push({
           id: `ai_${r.name}`,
           name: `AI · ${r.name}`,
-          car: r.car,
+          car: r,
           pos: r.group.position.clone(),
-          yaw: r.car.yaw,
-          wheelSpin: r.car.wheelSpin,
+          yaw: r.yaw ?? r.group.rotation.y,
+          wheelSpin: r.wheelSpin,
           lap: r.lap,
         });
       }
@@ -997,10 +998,10 @@ export class Game {
           time: r.finishTime || null,
           distance: r.raceDistance,
           accuracy: r.accuracy,
-          color: r.car.color,
-          bodyShape: r.car.bodyShape,
-          character: r.car.character,
-          accessory: r.car.accessory,
+          color: r.color,
+          bodyShape: r.bodyShape,
+          character: r.character,
+          accessory: r.accessory,
         });
       }
     }
