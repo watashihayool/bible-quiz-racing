@@ -338,6 +338,7 @@ export class Game {
       this._updateBoostPads(dt);
       this._updateSlipstream(dt);
     }
+    this.world.update?.(dt);
 
     // 랩 변화 알림
     if (this.car.lap !== this._lastLap) {

@@ -54,7 +54,15 @@ export class World {
     this._buildTrees();
     this._buildSheep();
     this._buildDoves();
+    this._buildWindmills();
     this._buildSigns();
+  }
+
+  update(dt) {
+    if (!this._windmillBlades) return;
+    for (const blade of this._windmillBlades) {
+      blade.rotation.z += dt * 0.95;
+    }
   }
 
   /** 트랙 중심선까지의 최소 거리 */
@@ -340,6 +348,53 @@ export class World {
       dove.rotation.y = Math.atan2(s.t.x, s.t.z);
       this.group.add(dove);
     }
+  }
+
+  /** 카트라이더 마을 느낌의 귀여운 회전 풍차 */
+  _buildWindmills() {
+    this._windmillBlades = [];
+    const bodyMat = new THREE.MeshToonMaterial({ color: 0xfff8eb, gradientMap: this.grad });
+    const roofColors = [0xf87171, 0x38bdf8, 0xfbbf24];
+    const spots = [
+      { u: 0.22, side: 1, dist: 38 },
+      { u: 0.56, side: -1, dist: 42 },
+      { u: 0.78, side: 1, dist: 36 },
+    ];
+    spots.forEach((sp, i) => {
+      const s = this.track.sampleAt(sp.u);
+      const x = s.p.x + s.l.x * sp.side * sp.dist;
+      const z = s.p.z + s.l.z * sp.side * sp.dist;
+      if (this.distToTrack(x, z) < 24) return;
+
+      const mill = new THREE.Group();
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 4.0, 14, 14), bodyMat);
+      tower.position.y = 7;
+      tower.castShadow = true;
+      mill.add(tower);
+
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(3.4, 4.2, 14),
+        new THREE.MeshToonMaterial({ color: roofColors[i % roofColors.length], gradientMap: this.grad })
+      );
+      roof.position.y = 16;
+      mill.add(roof);
+
+      const hub = new THREE.Group();
+      hub.position.set(0, 12.2, 3.1);
+      const bladeMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: this.grad });
+      for (let k = 0; k < 4; k++) {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(1.4, 7.2, 0.25), bladeMat);
+        arm.position.set(Math.cos((k * Math.PI) / 2) * 3.6, Math.sin((k * Math.PI) / 2) * 3.6, 0);
+        arm.rotation.z = (k * Math.PI) / 2 + Math.PI / 2;
+        hub.add(arm);
+      }
+      mill.add(hub);
+      this._windmillBlades.push(hub);
+
+      mill.position.set(x, GROUND_Y, z);
+      mill.lookAt(s.p.x, GROUND_Y, s.p.z);
+      this.group.add(mill);
+    });
   }
 
   /** 귀여운 아침 말씀/응원 표지판 */

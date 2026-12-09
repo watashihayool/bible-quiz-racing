@@ -16,23 +16,23 @@ const UP = new THREE.Vector3(0, 1, 0);
 const CONTROL_POINTS = [
   [0, 0, 0],
   [95, 0, -2],
-  [175, 1.2, -28],
-  [215, 2.4, -95],
-  [205, 4.2, -168],
-  [150, 6, -218],
-  [72, 5, -232],
-  [4, 3.2, -205],
-  [-38, 1.4, -152],
-  [-92, 0.6, -132],
-  [-152, 2.2, -158],
-  [-196, 5, -212],
-  [-262, 7, -224],
-  [-318, 5, -176],
-  [-330, 2.4, -100],
-  [-292, 0.6, -40],
-  [-222, 0.2, -8],
-  [-152, 0.8, 6],
-  [-78, 0.2, 8],
+  [175, 2.5, -28],
+  [215, 6.0, -95],
+  [205, 9.5, -168],
+  [150, 12.0, -218],
+  [72, 8.5, -232],
+  [4, 4.0, -205],
+  [-38, 1.5, -152],
+  [-92, 1.0, -132],
+  [-152, 4.5, -158],
+  [-196, 10.0, -212],
+  [-262, 13.5, -224],
+  [-318, 9.0, -176],
+  [-330, 3.5, -100],
+  [-292, 0.8, -40],
+  [-222, 0.4, -8],
+  [-152, 1.2, 6],
+  [-78, 0.4, 8],
   [-20, 0, 4],
 ];
 
@@ -62,6 +62,7 @@ export class Track {
     this._buildMarkings();
     this._buildStartGate();
     this._buildCheckpoints();
+    this._buildRainbowArches();
     this._buildArrows();
     this._buildBoostPads();
   }
@@ -514,14 +515,37 @@ export class Track {
     }
   }
 
-  // ── 도로 위 가속(부스트) 발판 ────────────────────────────────
+  // ── 카트라이더 감성 무지개 은혜 아치 구간 ──────────────────
+  _buildRainbowArches() {
+    const grad = toonGradient();
+    const rainbow = [0xf87171, 0xfb923c, 0xfacc15, 0x4ade80, 0x38bdf8, 0xa78bfa];
+    const r = CONFIG.roadWidth / 2 + 1.5;
+    rainbow.forEach((col, i) => {
+      const u = 0.47 + i * 0.015;
+      const s = this.sampleAt(u);
+      const g = new THREE.Group();
+      g.position.copy(s.p);
+      g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), s.t);
+
+      const arch = new THREE.Mesh(
+        new THREE.TorusGeometry(r, 0.48, 12, 42, Math.PI),
+        new THREE.MeshToonMaterial({ color: col, gradientMap: grad })
+      );
+      g.add(arch);
+      this.group.add(g);
+    });
+  }
+
+  // ── 도로 위 가속(부스트) 발판 (코너·직선 전략 배치) ─────────
   _buildBoostPads() {
     this.boostPads = [];
     const padSpots = [
-      { u: 0.10, lat: 3.0 },
-      { u: 0.34, lat: -3.2 },
-      { u: 0.56, lat: 2.6 },
-      { u: 0.80, lat: -2.8 },
+      { u: 0.10, lat: 4.2 },
+      { u: 0.24, lat: -4.5 },
+      { u: 0.36, lat: 0.0 },
+      { u: 0.51, lat: 0.0 },
+      { u: 0.68, lat: 4.5 },
+      { u: 0.84, lat: -4.0 },
     ];
     const grad = toonGradient();
     const baseMat = new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: grad });
