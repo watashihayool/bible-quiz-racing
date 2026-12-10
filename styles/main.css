@@ -807,34 +807,28 @@ body.is-touch .touch-controls {
 .custom-color-wrap {
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-.custom-color-wrap input[type="color"] {
-  width: 42px;
-  height: 46px;
-  padding: 0;
-  border: 1.5px solid rgba(255, 255, 255, 0.25);
-  border-radius: 10px;
-  background: transparent;
-  cursor: pointer;
-  flex-shrink: 0;
 }
 .custom-swatches {
   display: grid;
-  grid-template-columns: repeat(5, 26px);
-  gap: 6px;
+  grid-template-columns: repeat(5, 34px);
+  gap: 8px;
 }
 .custom-swatches button {
-  width: 26px;
-  height: 22px;
-  border-radius: 7px;
-  border: 2px solid rgba(255, 255, 255, 0.78);
+  width: 34px;
+  height: 26px;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 255, 255, 0.65);
   cursor: pointer;
   padding: 0;
-  transition: transform 0.12s ease;
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
 }
 .custom-swatches button:hover {
-  transform: scale(1.12);
+  transform: scale(1.1);
+}
+.custom-swatches button.is-active {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.9);
+  transform: scale(1.06);
 }
 
 .custom-panel-foot {

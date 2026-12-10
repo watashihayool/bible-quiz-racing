@@ -22,6 +22,7 @@ export const CHAR_LIST = [
   { id: 'cat', label: '고양이 귀' },
   { id: 'bear', label: '곰돌이' },
   { id: 'wizard', label: '마법사' },
+  { id: 'dino', label: '아기 공룡' },
 ];
 
 export const ACC_LIST = [

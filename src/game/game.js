@@ -530,9 +530,10 @@ export class Game {
         const nz = dz / d;
         const overlap = minDist - d;
 
-        // 확실한 위치 분리 (뚫고 지나가지 않게)
+        // 확실한 위치 분리 (뚫고 지나가지 않게) + 펜스 밖 이탈 방지
         this.car.position.x += nx * overlap * 0.85;
         this.car.position.z += nz * overlap * 0.85;
+        this.car.clampToTrack?.();
 
         const s = this.track.sampleAt(this.car.progress);
         const latPush = nx * s.l.x + nz * s.l.z;
@@ -576,6 +577,7 @@ export class Game {
           const overlap = minDist - d;
           this.car.position.x += nx * overlap * 0.9;
           this.car.position.z += nz * overlap * 0.9;
+          this.car.clampToTrack?.();
           const s = this.track.sampleAt(this.car.progress);
           const latPush = nx * s.l.x + nz * s.l.z;
           const alongPush = nx * s.t.x + nz * s.t.z;

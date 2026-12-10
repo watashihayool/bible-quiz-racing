@@ -85,6 +85,19 @@ export class Track {
     return SPLIT_ZONES.some((z) => p >= z.start && p <= z.end);
   }
 
+  /** 현재 progress 위치에서의 갈림길 도로/펜스 바깥 확장 폭 (0..6.5m) */
+  splitExtraAt(progress) {
+    const u = ((progress % 1) + 1) % 1;
+    let extra = 0;
+    for (const z of SPLIT_ZONES) {
+      if (u >= z.start && u <= z.end) {
+        const tNorm = (u - z.start) / (z.end - z.start);
+        extra = Math.max(extra, Math.sin(tNorm * Math.PI) * 6.5);
+      }
+    }
+    return extra;
+  }
+
   // ── 샘플(위치·접선·좌측 벡터) ───────────────────────────────
   _buildSamples() {
     this.samples = [];

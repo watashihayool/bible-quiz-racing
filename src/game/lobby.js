@@ -38,7 +38,6 @@ export class LobbyController {
       shapeGrid: document.getElementById('custom-shape-grid'),
       charGrid: document.getElementById('custom-char-grid'),
       accGrid: document.getElementById('custom-acc-grid'),
-      customColor: document.getElementById('custom-color'),
       customSwatches: document.getElementById('custom-swatches'),
       lobbyPreview: document.getElementById('lobby-preview'),
       btnCreate: document.getElementById('btn-create-room'),
@@ -240,14 +239,11 @@ export class LobbyController {
       this._closeCustomScreen();
     });
 
-    this.el.customColor?.addEventListener('input', () => {
-      this.custom.color = this.el.customColor.value;
-      this._applyCustomization();
-    });
     this.el.customSwatches?.querySelectorAll('[data-col]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.custom.color = btn.dataset.col;
-        if (this.el.customColor) this.el.customColor.value = btn.dataset.col;
+        this.el.customSwatches?.querySelectorAll('[data-col]').forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
         this._applyCustomization();
       });
     });

@@ -219,6 +219,27 @@ function createDriverHead({ character, bodyColor, paint, skinMat, pinkMat, eyeMa
       const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), goldMat);
       star.position.set(0, 2.1, 0.08);
       driverGroup.add(star);
+    } else if (character === 'dino') {
+      const dinoMat = new THREE.MeshToonMaterial({ color: 0x4ade80, gradientMap: toonGradient() });
+      const spikeMat = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: toonGradient() });
+      const hood = new THREE.Mesh(new THREE.SphereGeometry(0.425, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.63), dinoMat);
+      hood.position.set(0, 1.49, -0.17);
+      hood.rotation.x = -0.18;
+      driverGroup.add(hood);
+      const snout = new THREE.Mesh(new RoundedBoxGeometry(0.36, 0.14, 0.22, 3, 0.05), dinoMat);
+      snout.position.set(0, 1.8, 0.12);
+      driverGroup.add(snout);
+      const spikeSpots = [
+        { y: 1.94, z: -0.08, rx: 0.15, s: 1.0 },
+        { y: 1.85, z: -0.34, rx: -0.45, s: 0.9 },
+        { y: 1.65, z: -0.54, rx: -1.05, s: 0.78 },
+      ];
+      for (const sp of spikeSpots) {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.095 * sp.s, 0.24 * sp.s, 6), spikeMat);
+        horn.position.set(0, sp.y, sp.z);
+        horn.rotation.x = sp.rx;
+        driverGroup.add(horn);
+      }
     }
   }
   return driverGroup;
@@ -988,9 +1009,9 @@ export class Car {
     if (dp < -0.5) this.lap += 1;
     else if (dp > 0.5) this.lap -= 1;
 
-    // ── 트랙 이탈 방지 (양옆 펜스 바로 안쪽에서 부드러운 슬라이딩 가이드) ──
-    const inSplit = this.track.isSplitAt?.(this.progress);
-    const guideLimit = inSplit ? CONFIG.railOffset + 5.0 : CONFIG.railOffset - 1.25;
+    // ── 트랙 이탈 방지 (실제 펜스 및 갈림길 화단 경계에 맞춘 부드러운 슬라이딩 가이드) ──
+    const splitExtra = this.track.splitExtraAt?.(this.progress) || 0;
+    const guideLimit = CONFIG.railOffset + splitExtra - 1.25;
     if (Math.abs(this.lateral) > guideLimit) {
       const sign = Math.sign(this.lateral);
       const center = this.track.sampleAt(this.progress);
@@ -1006,12 +1027,13 @@ export class Car {
       this._wallRoll += (-sign * 0.04 - this._wallRoll) * Math.min(1, 8 * dt);
     }
 
-    // 갈림길 중앙 분리대 충돌 방지 (가운데 화단으로 들어가지 않게 좌/우 갈래로 자연스럽게 유도)
-    if (inSplit && Math.abs(this.lateral) < 4.3) {
+    // 갈림길 중앙 분리대 충돌 방지 (화단 테이퍼 폭에 비례해 좌/우 갈래로 자연스럽게 유도)
+    const islandHalf = (splitExtra / 6.5) * 4.25;
+    if (islandHalf > 0.6 && Math.abs(this.lateral) < islandHalf) {
       const sign = this.lateral >= 0 ? 1 : -1;
       const center = this.track.sampleAt(this.progress);
-      this.position.copy(center.p).addScaledVector(center.l, sign * 4.3);
-      this.lateral = sign * 4.3;
+      this.position.copy(center.p).addScaledVector(center.l, sign * islandHalf);
+      this.lateral = sign * islandHalf;
     }
 
     this.offroad = false;
@@ -1023,6 +1045,30 @@ export class Car {
       this.finished = true;
       this.onFinish?.();
     }
+  }
+
+  /** 차체끼리 충돌 후에도 펜스 바깥으로 밀려나지 않게 즉시 보정 */
+  clampToTrack() {
+    const proj = this.track.project(this.position, this.hintIndex);
+    this.hintIndex = proj.index;
+    this.progress = proj.progress;
+    this.lateral = proj.lateral;
+    const splitExtra = this.track.splitExtraAt?.(this.progress) || 0;
+    const guideLimit = CONFIG.railOffset + splitExtra - 1.25;
+    if (Math.abs(this.lateral) > guideLimit) {
+      const sign = Math.sign(this.lateral);
+      const center = this.track.sampleAt(this.progress);
+      this.position.copy(center.p).addScaledVector(center.l, sign * guideLimit);
+      this.lateral = sign * guideLimit;
+    }
+    const islandHalf = (splitExtra / 6.5) * 4.25;
+    if (islandHalf > 0.6 && Math.abs(this.lateral) < islandHalf) {
+      const sign = this.lateral >= 0 ? 1 : -1;
+      const center = this.track.sampleAt(this.progress);
+      this.position.copy(center.p).addScaledVector(center.l, sign * islandHalf);
+      this.lateral = sign * islandHalf;
+    }
+    this._placeVisual(0);
   }
 
   _placeVisual(dt) {
