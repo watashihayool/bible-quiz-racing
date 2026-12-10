@@ -20,26 +20,34 @@ export class Input {
     this._onKeyUp = (e) => this._key(e, false);
     this._onBlur = () => { this.left = this.right = this.touchLeft = this.touchRight = false; };
 
-    window.addEventListener('keydown', this._onKeyDown);
-    window.addEventListener('keyup', this._onKeyUp);
+    // 포커스가 버튼 등에 남아 있어도 조향·조작 키가 끊기지 않도록 capture 단계에서 수신
+    window.addEventListener('keydown', this._onKeyDown, { capture: true });
+    window.addEventListener('keyup', this._onKeyUp, { capture: true });
     window.addEventListener('blur', this._onBlur);
 
     this._bindTouch();
   }
 
   _key(e, down) {
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+
     const code = e.code;
-    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(code)) e.preventDefault();
+    const key = (e.key || '').toLowerCase();
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(code) || ['arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(key)) {
+      e.preventDefault();
+    }
+
+    if (code === 'ArrowLeft' || code === 'KeyA' || key === 'arrowleft' || key === 'a' || key === 'ㅁ') {
+      this.left = down;
+      return;
+    }
+    if (code === 'ArrowRight' || code === 'KeyD' || key === 'arrowright' || key === 'd' || key === 'ㅇ') {
+      this.right = down;
+      return;
+    }
 
     switch (code) {
-      case 'ArrowLeft':
-      case 'KeyA':
-        this.left = down;
-        break;
-      case 'ArrowRight':
-      case 'KeyD':
-        this.right = down;
-        break;
       case 'KeyC':
         if (down) this.onCamera?.();
         break;
@@ -101,8 +109,8 @@ export class Input {
   }
 
   destroy() {
-    window.removeEventListener('keydown', this._onKeyDown);
-    window.removeEventListener('keyup', this._onKeyUp);
+    window.removeEventListener('keydown', this._onKeyDown, { capture: true });
+    window.removeEventListener('keyup', this._onKeyUp, { capture: true });
     window.removeEventListener('blur', this._onBlur);
   }
 }

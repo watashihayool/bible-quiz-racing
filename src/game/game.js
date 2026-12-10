@@ -166,6 +166,9 @@ export class Game {
   // ── 상태 전환 ────────────────────────────────────────────
   begin(skipLoading = false) {
     if (this.state !== 'menu' && this.state !== 'custom' && this.state !== 'finished' && this.state !== 'podium') return;
+    if (document.activeElement && document.activeElement !== document.body) {
+      document.activeElement.blur?.();
+    }
     this.audio.init();
     this.audio.resume();
     this.hud.showStart(false);
