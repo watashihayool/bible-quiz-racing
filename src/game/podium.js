@@ -168,9 +168,9 @@ export class PodiumStage {
 
     // 3) 3등(왼쪽) · 1등(가운데) · 2등(오른쪽) 단상
     const slots = [
-      { rank: 3, x: -5.8, h: 1.15, w: 4.9, d: 4.5, col: 0xd97706, bg: '#b45309', label: '3등 🥉', trophyCol: 0xd97706 },
+      { rank: 3, x: -5.8, h: 1.32, w: 4.9, d: 4.5, col: 0xd97706, bg: '#b45309', label: '3등 🥉', trophyCol: 0xd97706 },
       { rank: 1, x: 0.0, h: 2.45, w: 5.5, d: 4.9, col: 0xfacc15, bg: '#ca8a04', label: '1등 👑', trophyCol: 0xfacc15 },
-      { rank: 2, x: 5.8, h: 1.65, w: 4.9, d: 4.5, col: 0xcbd5e1, bg: '#64748b', label: '2등 🥈', trophyCol: 0xe2e8f0 },
+      { rank: 2, x: 5.8, h: 1.78, w: 4.9, d: 4.5, col: 0xcbd5e1, bg: '#64748b', label: '2등 🥈', trophyCol: 0xe2e8f0 },
     ];
 
     for (const s of slots) {
@@ -201,11 +201,14 @@ export class PodiumStage {
       this.group.add(trim);
 
       const frontTex = makeBadgeTexture(s.label, entry?.name || `${s.rank}위`, s.bg);
+      const yMin = 0.37;
+      const yMax = s.h - 0.24;
+      const signH = Math.min(1.55, Math.max(0.55, (yMax - yMin) * 0.92));
       const sign = new THREE.Mesh(
-        new THREE.PlaneGeometry(s.w * 0.84, Math.min(1.55, s.h * 0.78)),
+        new THREE.PlaneGeometry(s.w * 0.84, signH),
         new THREE.MeshBasicMaterial({ map: frontTex })
       );
-      sign.position.set(s.x, s.h * 0.48, s.d * 0.5 + 0.03);
+      sign.position.set(s.x, (yMin + yMax) * 0.5, s.d * 0.5 + 0.03);
       this.group.add(sign);
 
       if (entry) {
