@@ -266,16 +266,16 @@ export class PodiumStage {
       ledRing.position.set(s.x, s.h - 0.12, 0);
       this.group.add(ledRing);
 
-      // 앞면 이름표 (팔각형 앞면 바로 앞 z = s.r * 0.93 + 0.05에 완벽히 노출)
+      // 앞면 이름표 (받침대 앞면보다 앞에 배치해 1·2·3등 이름 모두 100% 선명하게 노출)
       const frontTex = makeBadgeTexture(s.label, entry?.name || `${s.rank}위`, s.bg);
-      const yMin = 0.44;
-      const yMax = s.h - 0.18;
-      const signH = Math.min(1.55, Math.max(0.65, (yMax - yMin) * 0.92));
+      const yMin = 0.48;
+      const yMax = s.h - 0.16;
+      const signH = Math.min(1.45, Math.max(0.68, (yMax - yMin) * 0.92));
       const sign = new THREE.Mesh(
-        new THREE.PlaneGeometry(s.r * 1.28, signH),
+        new THREE.PlaneGeometry(s.r * 1.24, signH),
         new THREE.MeshBasicMaterial({ map: frontTex })
       );
-      sign.position.set(s.x, (yMin + yMax) * 0.5, s.r * 0.93 + 0.05);
+      sign.position.set(s.x, (yMin + yMax) * 0.5, s.r * 0.93 + 0.38);
       this.group.add(sign);
 
       if (entry) {
