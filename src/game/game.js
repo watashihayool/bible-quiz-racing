@@ -15,7 +15,7 @@ import { Input } from './input.js';
 import { Effects } from './effects.js';
 import { PickupField } from './pickups.js';
 import { QuizManager } from './quiz.js';
-import { ItemSystem, ITEM_TYPES } from './items.js';
+import { ItemSystem, ITEM_TYPES, ITEM_KEYS } from './items.js';
 import { GameAudio } from './audio.js';
 import { LobbyController } from './lobby.js';
 import { PodiumStage } from './podium.js';
@@ -77,6 +77,7 @@ export class Game {
       },
     });
     this.pickups = new PickupField({ scene: this.scene, track: this.track, effects: this.effects });
+    this.pickups.group.visible = false;
 
     this.audio = new GameAudio();
     this.quiz = new QuizManager({ onEvent: (e) => this._onQuizEvent(e) });
@@ -135,6 +136,7 @@ export class Game {
     this._replayPlayT = 0;
     this._replayCut = 0;
     this._replayBurstDone = false;
+    this._replayCutJustChanged = true;
     this._spectateIndex = -1; // -1 = 내 차
     this._spectateList = [];
     this._waitTimeoutT = 0;
@@ -294,17 +296,22 @@ export class Game {
       this.hud.showQuiz(e.question, e.timeLimit);
       this.hud.setQuizSlot('폭탄 퀴즈! 10초 안에 정답', 1, true);
       this.hud.pushEvent('폭탄 퀴즈 — 숫자 1~4로 정답 제출');
-      this.audio.countdown(true);
       this.rivals.triggerQuiz();
     } else if (e.type === 'resolve') {
       this.hud.resolveQuiz(e);
-      this.hud.setQuizSlot(e.correct ? '정답!' : '오답 — 폭발!', 0, !e.correct);
+      this.hud.setQuizSlot(e.correct ? '정답! 아이템 지급' : '오답 — 폭발!', 0, !e.correct);
       if (e.correct) {
-        this.audio.correct();
         this._applyStreakBonus(e.streak);
+        const type = ITEM_KEYS[Math.floor(Math.random() * ITEM_KEYS.length)];
+        const granted = this.items.grant(type);
+        if (!granted) {
+          this.items.slots.shift();
+          this.items.slots.push(type);
+          this.hud.showToast(`아이템 교체 · ${ITEM_TYPES[type].name}`, 'good', 1400);
+        }
+        this.hud.setItems(this.items, this.car);
+        this.hud.pushEvent(`퀴즈 정답 · ${ITEM_TYPES[type].name} 획득!`);
       } else {
-        this.audio.wrong();
-        this.audio.explosion();
         this.car.stun(CONFIG.quizStopTime);
         this.effects.explosion(this.car.group.position);
         this.hud.flashOverlay('danger', 700);
@@ -432,13 +439,6 @@ export class Game {
 
     if (racing) {
       this.quiz.update(dt, this.raceTime);
-      const rank = this._rank();
-      this.pickups.update(dt, this.car, (type) => {
-        const ok = this.items.grant(type);
-        if (!ok) this.hud.showToast('아이템 슬롯이 가득 찼어요', 'warn', 1400);
-        else this.hud.pushEvent(`${this.car.name} · ${ITEM_TYPES[type].name} 획득`);
-        this.audio.pickup();
-      }, rank);
     }
 
     // 이펙트
@@ -889,7 +889,7 @@ export class Game {
 
   _recordReplayFrame(dt) {
     this._replaySnapT += dt;
-    if (this._replaySnapT < 0.033) return;
+    if (this._replaySnapT < 0.016) return;
     this._replaySnapT = 0;
 
     const snap = {
@@ -902,13 +902,13 @@ export class Game {
       })),
     };
     this._replayBuffer.push(snap);
-    if (this._replayBuffer.length > 260) this._replayBuffer.shift();
+    if (this._replayBuffer.length > 480) this._replayBuffer.shift();
 
-    // 1등 도착 3.0초 전 ~ 통과 0.75초 후까지 저장
-    if (this._winnerCrossedAt !== null && !this._winnerReplay && this.raceTime - this._winnerCrossedAt >= 0.75) {
+    // 1등 도착 3.0초 전 ~ 통과 0.85초 후까지 저장
+    if (this._winnerCrossedAt !== null && !this._winnerReplay && this.raceTime - this._winnerCrossedAt >= 0.85) {
       const fromT = this._winnerCrossedAt - 3.0;
       const sliced = this._replayBuffer.filter((f) => f.t >= fromT);
-      this._winnerReplay = sliced.length >= 6 ? sliced : this._replayBuffer.slice(-130);
+      this._winnerReplay = sliced.length >= 10 ? sliced : this._replayBuffer.slice(-240);
     }
   }
 
@@ -933,24 +933,24 @@ export class Game {
     if (cutIdx === 0) {
       return {
         from: startT,
-        to: Math.max(startT + 0.8, crossT - 0.45),
-        speed: 0.78,
-        label: 'CUT 1/3 · 도착 3초 전 추격 앵글',
+        to: Math.max(startT + 0.9, crossT - 0.35),
+        speed: 0.76,
+        label: 'CUT 1/3 · 드론 추격 앵글 (도착 3초 전)',
       };
     }
     if (cutIdx === 1) {
       return {
-        from: Math.max(startT, crossT - 1.35),
-        to: Math.min(endT, crossT + 0.55),
-        speed: 0.28,
-        label: 'CUT 2/3 · 피니시 로우앵글 슬로우모션',
+        from: Math.max(startT, crossT - 1.15),
+        to: Math.min(endT, crossT + 0.65),
+        speed: 0.22,
+        label: 'CUT 2/3 · 결승선 초슬로우모션',
       };
     }
     return {
-      from: Math.max(startT, crossT - 0.9),
+      from: Math.max(startT, crossT - 0.75),
       to: endT,
-      speed: 0.36,
-      label: 'CUT 3/3 · 정면 클로즈업 하이라이트',
+      speed: 0.34,
+      label: 'CUT 3/3 · 오빗 클로즈업 하이라이트',
     };
   }
 
@@ -962,7 +962,7 @@ export class Game {
     if (!this._winnerReplay && this._replayBuffer.length > 8) {
       const crossT = this._winnerCrossedAt ?? this._replayBuffer[this._replayBuffer.length - 1].t;
       const sliced = this._replayBuffer.filter((f) => f.t >= crossT - 3.0);
-      this._winnerReplay = sliced.length >= 6 ? sliced : this._replayBuffer.slice(-130);
+      this._winnerReplay = sliced.length >= 10 ? sliced : this._replayBuffer.slice(-240);
     }
     if (!this._winnerReplay || this._winnerReplay.length < 4) {
       this._enterPodium();
@@ -973,6 +973,7 @@ export class Game {
     this._replayCut = 0;
     this._replayPlayT = 0;
     this._replayBurstDone = false;
+    this._replayCutJustChanged = true;
     const spec = this._getReplayCutSpec(0);
     this._showReplayBanner(true, this._winnerName || '1위', spec.label);
   }
@@ -988,6 +989,7 @@ export class Game {
         this._replayCut++;
         this._replayPlayT = 0;
         this._replayBurstDone = false;
+        this._replayCutJustChanged = true;
         const nextSpec = this._getReplayCutSpec(this._replayCut);
         this._showReplayBanner(true, this._winnerName || '1위', nextSpec.label);
         return;
@@ -1022,9 +1024,16 @@ export class Game {
         while (dy < -Math.PI) dy += Math.PI * 2;
         r.car.group.rotation.y = a.yaw + dy * alpha;
         r.car.group.visible = true;
+        if (r.car.wheels?.length && typeof a.wheelSpin === 'number' && typeof b.wheelSpin === 'number') {
+          const spin = a.wheelSpin + (b.wheelSpin - a.wheelSpin) * alpha;
+          for (const w of r.car.wheels) w.rotation.x = spin;
+        }
         if (r.id === this._winnerId) {
           winnerPos = r.car.group.position.clone();
           winnerYaw = r.car.group.rotation.y;
+          if (Math.random() < 0.45) {
+            this.effects.boostTrail(winnerPos, new THREE.Vector3(Math.sin(winnerYaw), 0, Math.cos(winnerYaw)));
+          }
         }
       }
     }
@@ -1036,35 +1045,51 @@ export class Game {
 
       let camPos;
       let lookTarget = winnerPos.clone().add(new THREE.Vector3(0, 1.05, 0));
-      let targetFov = 50;
+      let targetFov = 48;
 
       if (this._replayCut === 0) {
-        // CUT 1: 높은 헬리캠에서 빠르게 줌인하며 내려오는 추격 앵글
-        const backDist = 11.5 - ratio * 4.5;
-        const height = 6.2 - ratio * 2.8;
-        const sideOff = -4.2 + ratio * 6.2;
-        camPos = winnerPos.clone().addScaledVector(fwd, -backDist).addScaledVector(side, sideOff).add(new THREE.Vector3(0, height, 0));
-        targetFov = 56 - ratio * 8;
-        this.camera.position.lerp(camPos, 1 - Math.exp(-9 * dt));
+        // CUT 1: 헬리캠 드론 사선 추격 샷 (고공 → 저공 다이내믹 줌인)
+        const angle = -0.75 + ratio * 1.15;
+        const dist = 11.2 - ratio * 4.4;
+        const height = 6.5 - ratio * 3.6;
+        camPos = winnerPos.clone()
+          .addScaledVector(fwd, -Math.cos(angle) * dist)
+          .addScaledVector(side, Math.sin(angle) * dist)
+          .add(new THREE.Vector3(0, height, 0));
+        targetFov = 54 - ratio * 8;
       } else if (this._replayCut === 1) {
-        // CUT 2: 결승선 노면 로우앵글 드라마틱 슬로우모션
-        const sideOff = 5.4 - ratio * 1.4;
-        const fwdOff = 6.8 - ratio * 5.2;
-        camPos = winnerPos.clone().addScaledVector(fwd, fwdOff).addScaledVector(side, sideOff).add(new THREE.Vector3(0, 1.35 + ratio * 0.7, 0));
-        targetFov = 46;
-        this.camera.position.lerp(camPos, 1 - Math.exp(-8 * dt));
+        // CUT 2: 결승선 노면 초저공 슬로우모션 트래킹
+        const sideOff = 4.9 - ratio * 1.1;
+        const fwdOff = 6.2 - ratio * 8.4;
+        camPos = winnerPos.clone()
+          .addScaledVector(fwd, fwdOff)
+          .addScaledVector(side, sideOff)
+          .add(new THREE.Vector3(0, 1.15 + Math.sin(ratio * Math.PI) * 0.45, 0));
+        targetFov = 43;
         if (!this._replayBurstDone && this._winnerCrossedAt && curT >= this._winnerCrossedAt) {
           this._replayBurstDone = true;
-          this.effects.pickup(winnerPos, 0xfacc15);
+          this.effects.pickup(winnerPos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xfacc15);
+          this.effects.pickup(winnerPos.clone().addScaledVector(side, 2.2).add(new THREE.Vector3(0, 2.0, 0)), 0x38bdf8);
+          this.effects.pickup(winnerPos.clone().addScaledVector(side, -2.2).add(new THREE.Vector3(0, 2.0, 0)), 0xf472b6);
+          this.hud.flashOverlay('boost', 420);
         }
       } else {
-        // CUT 3: 정면 클로즈업 하이라이트 (카메라를 향해 돌진!)
-        const fwdOff = 8.4 - ratio * 3.8;
-        const sideOff = -2.8 + ratio * 4.0;
-        camPos = winnerPos.clone().addScaledVector(fwd, fwdOff).addScaledVector(side, sideOff).add(new THREE.Vector3(0, 2.0, 0));
-        lookTarget = winnerPos.clone().add(new THREE.Vector3(0, 1.15, 0));
-        targetFov = 44;
-        this.camera.position.lerp(camPos, 1 - Math.exp(-10 * dt));
+        // CUT 3: 1등 카트를 반원으로 감싸 도는 오빗 클로즈업
+        const orbit = -0.55 + ratio * 1.55;
+        const dist = 6.6 - Math.sin(ratio * Math.PI) * 1.2;
+        camPos = winnerPos.clone()
+          .addScaledVector(fwd, Math.cos(orbit) * dist)
+          .addScaledVector(side, Math.sin(orbit) * dist)
+          .add(new THREE.Vector3(0, 1.75 + ratio * 0.5, 0));
+        lookTarget = winnerPos.clone().add(new THREE.Vector3(0, 1.1, 0));
+        targetFov = 42;
+      }
+
+      if (this._replayCutJustChanged) {
+        this.camera.position.copy(camPos);
+        this._replayCutJustChanged = false;
+      } else {
+        this.camera.position.lerp(camPos, 1 - Math.exp(-12 * dt));
       }
 
       this.camera.lookAt(lookTarget);

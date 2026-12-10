@@ -111,9 +111,9 @@ export class PodiumStage {
     this._haloStar = null;
     this._t = 0;
 
-    // 1) 아침 초원 + 황금빛 원형 스타디움 바닥
+    // 1) 아침 초원 + 로열 아이보리 광장 + 레드카펫 & 황금 테두리
     const stageFloor = new THREE.Mesh(
-      new THREE.CylinderGeometry(16.5, 17.5, 1.2, 48),
+      new THREE.CylinderGeometry(17.5, 18.5, 1.2, 48),
       new THREE.MeshToonMaterial({ color: 0x86efac, gradientMap: toonGradient() })
     );
     stageFloor.position.y = -0.6;
@@ -121,94 +121,161 @@ export class PodiumStage {
     this.group.add(stageFloor);
 
     const innerPad = new THREE.Mesh(
-      new THREE.CylinderGeometry(12.2, 12.2, 0.18, 48),
-      new THREE.MeshToonMaterial({ color: 0xfefce8, gradientMap: toonGradient() })
+      new THREE.CylinderGeometry(12.8, 13.0, 0.2, 48),
+      new THREE.MeshToonMaterial({ color: 0xfffbeb, gradientMap: toonGradient() })
     );
-    innerPad.position.y = 0.09;
+    innerPad.position.y = 0.1;
     this.group.add(innerPad);
 
     const outerGoldRing = new THREE.Mesh(
-      new THREE.TorusGeometry(12.3, 0.22, 12, 64),
+      new THREE.TorusGeometry(12.9, 0.24, 14, 64),
       new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: toonGradient() })
     );
     outerGoldRing.rotation.x = Math.PI / 2;
-    outerGoldRing.position.y = 0.18;
+    outerGoldRing.position.y = 0.2;
     this.group.add(outerGoldRing);
 
-    // 2) 뒤쪽 축하 아치 + 금빛 십자가 + CHAMPION PODIUM 현수막
-    const archMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient() });
+    // 앞쪽 로열 레드카펫 + 양옆 황금 기둥 & 벨벳 로프
+    const carpet = new THREE.Mesh(
+      new RoundedBoxGeometry(5.6, 0.08, 7.2, 3, 0.03),
+      new THREE.MeshToonMaterial({ color: 0xe11d48, gradientMap: toonGradient() })
+    );
+    carpet.position.set(0, 0.22, 6.4);
+    this.group.add(carpet);
+
+    const carpetTrim = new THREE.Mesh(
+      new RoundedBoxGeometry(6.0, 0.05, 7.2, 2, 0.02),
+      new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: toonGradient() })
+    );
+    carpetTrim.position.set(0, 0.2, 6.4);
+    this.group.add(carpetTrim);
+
     const goldMat = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: toonGradient() });
+    const archMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient() });
+
     for (const side of [-1, 1]) {
-      const pillar = new THREE.Mesh(new RoundedBoxGeometry(0.95, 7.6, 0.95, 3, 0.14), archMat);
-      pillar.position.set(side * 9.2, 3.8, -3.5);
+      for (const pz of [4.2, 7.8]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 1.15, 12), goldMat);
+        post.position.set(side * 3.25, 0.78, pz);
+        this.group.add(post);
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), goldMat);
+        ball.position.set(side * 3.25, 1.4, pz);
+        this.group.add(ball);
+      }
+      const rope = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.055, 3.6, 10),
+        new THREE.MeshToonMaterial({ color: 0xbe123c, gradientMap: toonGradient() })
+      );
+      rope.rotation.x = Math.PI / 2;
+      rope.position.set(side * 3.25, 1.08, 6.0);
+      this.group.add(rope);
+    }
+
+    // 2) 뒤쪽 그랜드 아치 + 스포트라이트 빔 + 금빛 십자가 + CHAMPION PODIUM 현수막
+    for (const side of [-1, 1]) {
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.56, 7.8, 16), archMat);
+      pillar.position.set(side * 9.3, 3.9, -3.7);
       this.group.add(pillar);
 
+      const pRing = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.1, 10, 20), goldMat);
+      pRing.rotation.x = Math.PI / 2;
+      pRing.position.set(side * 9.3, 0.3, -3.7);
+      this.group.add(pRing);
+
       const cap = new THREE.Mesh(new THREE.SphereGeometry(0.68, 16, 12), goldMat);
-      cap.position.set(side * 9.2, 7.8, -3.5);
+      cap.position.set(side * 9.3, 8.0, -3.7);
       this.group.add(cap);
+
+      // 반투명 스포트라이트 빛줄기
+      const beam = new THREE.Mesh(
+        new THREE.ConeGeometry(3.4, 9.2, 24, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xfef08a,
+          transparent: true,
+          opacity: 0.1,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      beam.position.set(side * 5.6, 4.6, -0.8);
+      beam.rotation.z = side * 0.22;
+      this.group.add(beam);
     }
     const topBeam = new THREE.Mesh(new RoundedBoxGeometry(19.6, 0.9, 0.9, 3, 0.16), archMat);
-    topBeam.position.set(0, 7.5, -3.5);
+    topBeam.position.set(0, 7.6, -3.7);
     this.group.add(topBeam);
 
     const banner = new THREE.Mesh(
       new THREE.PlaneGeometry(11.4, 2.45),
       new THREE.MeshBasicMaterial({ map: makeBannerTexture() })
     );
-    banner.position.set(0, 7.5, -3.0);
+    banner.position.set(0, 7.6, -3.2);
     this.group.add(banner);
 
     // 아치 중앙 꼭대기 금빛 십자가
     const crossV = new THREE.Mesh(new RoundedBoxGeometry(0.38, 1.85, 0.38, 3, 0.08), goldMat);
-    crossV.position.set(0, 9.25, -3.5);
+    crossV.position.set(0, 9.35, -3.7);
     this.group.add(crossV);
     const crossH = new THREE.Mesh(new RoundedBoxGeometry(1.18, 0.36, 0.38, 3, 0.08), goldMat);
-    crossH.position.set(0, 9.5, -3.5);
+    crossH.position.set(0, 9.6, -3.7);
     this.group.add(crossH);
 
-    // 3) 3등(왼쪽) · 1등(가운데) · 2등(오른쪽) 단상
+    // 3) 3등(왼쪽) · 1등(가운데) · 2등(오른쪽) 팔각형 대리석 단상 + 발광 LED 링
     const slots = [
-      { rank: 3, x: -5.8, h: 1.32, w: 4.9, d: 4.5, col: 0xd97706, bg: '#b45309', label: '3등 🥉', trophyCol: 0xd97706 },
-      { rank: 1, x: 0.0, h: 2.45, w: 5.5, d: 4.9, col: 0xfacc15, bg: '#ca8a04', label: '1등 👑', trophyCol: 0xfacc15 },
-      { rank: 2, x: 5.8, h: 1.78, w: 4.9, d: 4.5, col: 0xcbd5e1, bg: '#64748b', label: '2등 🥈', trophyCol: 0xe2e8f0 },
+      { rank: 3, x: -5.8, h: 1.42, r: 2.75, col: 0xd97706, glow: 0xf59e0b, bg: '#b45309', label: '3등 🥉', trophyCol: 0xd97706 },
+      { rank: 1, x: 0.0, h: 2.55, r: 3.15, col: 0xfacc15, glow: 0xfef08a, bg: '#ca8a04', label: '1등 👑', trophyCol: 0xfacc15 },
+      { rank: 2, x: 5.8, h: 1.88, r: 2.75, col: 0xcbd5e1, glow: 0x93c5fd, bg: '#475569', label: '2등 🥈', trophyCol: 0xe2e8f0 },
     ];
 
     for (const s of slots) {
       const entry = top3.find((e) => e.rank === s.rank) || top3[s.rank - 1];
 
-      // 2단 계단식 받침대
+      // 2단 팔각형 계단식 받침대 + 네온 LED 링
       const stepBase = new THREE.Mesh(
-        new RoundedBoxGeometry(s.w + 0.65, 0.34, s.d + 0.65, 4, 0.1),
+        new THREE.CylinderGeometry(s.r + 0.38, s.r + 0.48, 0.32, 8),
         new THREE.MeshToonMaterial({ color: s.col, gradientMap: toonGradient() })
       );
-      stepBase.position.set(s.x, 0.17, 0);
+      stepBase.position.set(s.x, 0.24, 0);
+      stepBase.rotation.y = Math.PI / 8;
       this.group.add(stepBase);
 
       const ped = new THREE.Mesh(
-        new RoundedBoxGeometry(s.w, s.h, s.d, 4, 0.16),
+        new THREE.CylinderGeometry(s.r, s.r * 1.05, s.h, 8),
         new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient() })
       );
-      ped.position.set(s.x, s.h * 0.5, 0);
+      ped.position.set(s.x, s.h * 0.5 + 0.06, 0);
+      ped.rotation.y = Math.PI / 8;
       ped.castShadow = true;
       ped.receiveShadow = true;
       this.group.add(ped);
 
-      const trim = new THREE.Mesh(
-        new RoundedBoxGeometry(s.w + 0.18, 0.24, s.d + 0.18, 3, 0.08),
+      const topTrim = new THREE.Mesh(
+        new THREE.CylinderGeometry(s.r + 0.14, s.r + 0.14, 0.22, 8),
         new THREE.MeshToonMaterial({ color: s.col, gradientMap: toonGradient() })
       );
-      trim.position.set(s.x, s.h - 0.1, 0);
-      this.group.add(trim);
+      topTrim.position.set(s.x, s.h - 0.02, 0);
+      topTrim.rotation.y = Math.PI / 8;
+      this.group.add(topTrim);
 
+      const ledRing = new THREE.Mesh(
+        new THREE.TorusGeometry(s.r + 0.12, 0.06, 8, 32),
+        new THREE.MeshBasicMaterial({ color: s.glow })
+      );
+      ledRing.rotation.x = Math.PI / 2;
+      ledRing.position.set(s.x, s.h - 0.12, 0);
+      this.group.add(ledRing);
+
+      // 앞면 이름표 (팔각형 앞면 바로 앞 z = s.r * 0.93 + 0.05에 완벽히 노출)
       const frontTex = makeBadgeTexture(s.label, entry?.name || `${s.rank}위`, s.bg);
-      const yMin = 0.37;
-      const yMax = s.h - 0.24;
-      const signH = Math.min(1.55, Math.max(0.55, (yMax - yMin) * 0.92));
+      const yMin = 0.44;
+      const yMax = s.h - 0.18;
+      const signH = Math.min(1.55, Math.max(0.65, (yMax - yMin) * 0.92));
       const sign = new THREE.Mesh(
-        new THREE.PlaneGeometry(s.w * 0.84, signH),
+        new THREE.PlaneGeometry(s.r * 1.28, signH),
         new THREE.MeshBasicMaterial({ map: frontTex })
       );
-      sign.position.set(s.x, (yMin + yMax) * 0.5, s.d * 0.5 + 0.03);
+      sign.position.set(s.x, (yMin + yMax) * 0.5, s.r * 0.93 + 0.05);
       this.group.add(sign);
 
       if (entry) {

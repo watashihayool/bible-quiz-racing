@@ -53,7 +53,6 @@ export class World {
     this._buildHillCrosses();
     this._buildTrees();
     this._buildSheep();
-    this._buildDoves();
     this._buildWindmills();
     this._buildSigns();
   }

@@ -26,12 +26,12 @@ export const CONFIG = {
   wallBounce: 0,
 
   // ── 퀴즈 ─────────────────────────────────────────────────
-  quizFirstDelay: 13,        // 출발 후 첫 퀴즈까지(초)
-  quizInterval: 25,          // 이후 간격(초)
-  quizTimeLimit: 10,         // 제한 시간(초)
-  quizFeedbackTime: 1.6,     // 정답/오답 표시 시간(초)
+  quizFirstDelay: 15,        // 출발 후 첫 퀴즈까지(초) — 15초마다 1회
+  quizInterval: 15,          // 이후 간격(초) — 15초에 한 번씩
+  quizTimeLimit: 10,         // 제한 시간(초) — 10초 동안 퀴즈 시간
+  quizFeedbackTime: 1.4,     // 정답/오답 표시 시간(초)
   quizStopTime: 4,           // 오답 시 정지 시간(초)
-  ttsEnabledByDefault: true,
+  ttsEnabledByDefault: false,
 
   // ── 아이템 ───────────────────────────────────────────────
   itemSlots: 2,

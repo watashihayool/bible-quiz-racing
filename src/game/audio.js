@@ -144,12 +144,11 @@ export class GameAudio {
   }
 
   correct() {
-    this._tone({ freq: 660, dur: 0.12, type: 'sine', gain: 0.14 });
-    this._tone({ freq: 990, dur: 0.18, type: 'sine', gain: 0.13, delay: 0.1 });
+    // 퀴즈 사운드 비활성화 요청 반영
   }
 
   wrong() {
-    this._tone({ freq: 180, dur: 0.28, type: 'square', gain: 0.1, sweepTo: 90 });
+    // 퀴즈 사운드 비활성화 요청 반영
   }
 
   lap() {

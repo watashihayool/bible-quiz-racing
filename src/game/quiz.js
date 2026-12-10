@@ -146,11 +146,6 @@ export class QuizManager {
     this._lastTick = Math.ceil(this.timeLeft);
 
     this.onEvent({ type: 'start', question: this.current, timeLimit: CONFIG.quizTimeLimit });
-
-    const read = [`문제. ${this.current.q}`]
-      .concat(this.current.choices.map((c, i) => `${i + 1}번, ${c}`))
-      .join(' ');
-    this._speak(read);
   }
 
   /** 플레이어 제출 (0~3). 정답 수정 불가 */
