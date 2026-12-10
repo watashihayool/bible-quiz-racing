@@ -65,45 +65,60 @@ function makeWheel(isFront) {
 }
 
 /**
- * 캐릭터 3D 메시 생성 (카트 운전석 + 시상대 전신 공용)
+ * 캐릭터 3D 메시 생성 (시상대 전신 + 커마 썸네일 공용 — 2.3등신 귀여운 SD 레이서 비율)
  */
 export function createStandingCharacter({ character = 'helmet', bodyColor = 0x38bdf8 } = {}) {
   const g = new THREE.Group();
   const paint = paintMaterial(bodyColor);
+  const darkPants = new THREE.MeshToonMaterial({ color: 0x334155, gradientMap: toonGradient() });
   const skinMat = new THREE.MeshToonMaterial({ color: 0xffdfc4, gradientMap: toonGradient() });
   const pinkMat = new THREE.MeshToonMaterial({ color: 0xf472b6, gradientMap: toonGradient() });
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
 
-  // 다리 + 신발 (단상 위에서 서 있을 때 보임)
+  // 신발 + 다리 (슬림하고 균형 잡힌 비율)
   for (const side of [-1, 1]) {
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.24, 6, 8), paint);
-    leg.position.set(side * 0.16, 0.34, 0);
-    g.add(leg);
-    const shoe = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.14, 0.3, 3, 0.05), whiteMat);
-    shoe.position.set(side * 0.16, 0.09, 0.05);
+    const shoe = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.11, 0.25, 3, 0.04), whiteMat);
+    shoe.position.set(side * 0.115, 0.055, 0.04);
+    shoe.castShadow = true;
     g.add(shoe);
+
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.22, 6, 8), darkPants);
+    leg.position.set(side * 0.115, 0.25, 0);
+    leg.castShadow = true;
+    g.add(leg);
   }
 
-  // 몸통 + 팔
-  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 12), paint);
-  torso.scale.set(1.02, 1.05, 0.85);
-  torso.position.set(0, 0.78, 0);
+  // 레이싱 수트 몸통 + 하얀 칼라/벨트 포인트
+  const torso = new THREE.Mesh(new RoundedBoxGeometry(0.36, 0.4, 0.24, 4, 0.11), paint);
+  torso.position.set(0, 0.58, 0);
   torso.castShadow = true;
   g.add(torso);
 
+  const belt = new THREE.Mesh(new RoundedBoxGeometry(0.37, 0.06, 0.25, 2, 0.02), whiteMat);
+  belt.position.set(0, 0.43, 0);
+  g.add(belt);
+
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.08, 12), whiteMat);
+  collar.position.set(0, 0.8, 0);
+  g.add(collar);
+
+  // 양팔 + 장갑 (자연스럽게 내린 V자 포즈)
   for (const side of [-1, 1]) {
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.28, 6, 8), paint);
-    arm.position.set(side * 0.42, 0.84, 0.04);
-    arm.rotation.z = side * 0.45;
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.22, 6, 8), paint);
+    arm.position.set(side * 0.27, 0.59, 0.02);
+    arm.rotation.z = side * 0.32;
+    arm.castShadow = true;
     g.add(arm);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), whiteMat);
-    hand.position.set(side * 0.54, 0.68, 0.08);
+
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), whiteMat);
+    hand.position.set(side * 0.34, 0.43, 0.05);
     g.add(hand);
   }
 
-  // 머리 (기존 캐릭터 7종과 동일한 디자인, y 기준을 몸통 위에 맞춤)
+  // 머리 (목 칼라 위에 딱 맞게 얹고 스케일 0.84로 카트 옆 비율 조화)
   const headGroup = createDriverHead({ character, bodyColor, paint, skinMat, pinkMat, eyeMat });
-  headGroup.position.set(0, -0.14, 0.15);
+  headGroup.scale.setScalar(0.84);
+  headGroup.position.set(0, -0.1, 0.126);
   g.add(headGroup);
   return g;
 }

@@ -226,13 +226,13 @@ export class PodiumStage {
         carModel.group.rotation.y = 0.32;
         this.group.add(carModel.group);
 
-        // 차 바로 옆 캐릭터
+        // 차 바로 옆 캐릭터 (카트 높이·폭과 조화로운 SD 레이서 크기)
         const driver = createStandingCharacter({
           character: entry.character || 'helmet',
           bodyColor: hex,
         });
         const baseY = s.h + 0.02;
-        driver.scale.setScalar(0.98);
+        driver.scale.setScalar(0.82);
         driver.position.set(s.x + 1.38, baseY, 0.62);
         driver.rotation.y = -0.22;
         this.group.add(driver);
