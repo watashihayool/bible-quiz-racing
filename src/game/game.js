@@ -76,9 +76,6 @@ export class Game {
         this.hud?.pushEvent(`${rival.name} · ${itemName} 사용!`);
       },
     });
-    this.pickups = new PickupField({ scene: this.scene, track: this.track, effects: this.effects });
-    this.pickups.group.visible = false;
-
     this.audio = new GameAudio();
     this.quiz = new QuizManager({ onEvent: (e) => this._onQuizEvent(e) });
     this.items = new ItemSystem({ onToast: (msg) => this.hud?.showToast(msg) });
@@ -193,7 +190,6 @@ export class Game {
     this.car.reset();
     this.car.finishedAt = null;
     this.rivals.reset();
-    this.pickups.reset();
     this.items.reset();
     this.podium.hide();
     this._replayBuffer = [];
