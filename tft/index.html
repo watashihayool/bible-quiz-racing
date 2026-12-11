@@ -1776,6 +1776,8 @@ function startRoundAt(stage, num, roundNo) {
   S.enemySetup = null;
   S.opponent = null;
   if (S.advanceTimer) { clearTimeout(S.advanceTimer); S.advanceTimer = null; }
+  var rb = $('resultBanner');
+  if (rb) { rb.className = ''; rb.innerHTML = ''; }
 
   var inc = roundIncome(true);
   S.gold += inc.total;
@@ -4640,8 +4642,17 @@ function bindCanvas() {
   });
   canvas.addEventListener('pointerup', function (e) {
     if (down && down.moved) {
-      var hex = hexAtEvent(e);
       var sz = $('sellZone'); if (sz) sz.classList.remove('show');
+      var shopBar = $('shopBar');
+      var shopRect = shopBar ? shopBar.getBoundingClientRect() : null;
+      if (shopRect && e.clientY >= shopRect.top) {
+        var sr = sellUnit({ t: 'board', r: down.r, c: down.c });
+        if (sr.ok) { toast('판매 +' + sr.gold + '🪙'); scheduleSnapshot(); }
+        UI.dragging = null; UI.ghostPos = null; down = null;
+        refreshAll(); draw(0);
+        return;
+      }
+      var hex = hexAtEvent(e);
       if (hex) {
         var rr = placeUnit({ t: 'board', r: down.r, c: down.c }, { t: 'board', r: hex.r, c: hex.c });
         if (!rr.ok) toast(rr.why || '이동할 수 없습니다.');
