@@ -531,9 +531,10 @@ aside.panel::before{
 }
 #carouselLayer.t3 .car-slot .cc{display:none}
 #carouselLayer.t3 .car-slot .cn{
-  position:absolute;left:-22px;right:-22px;bottom:-18px;background:none;line-height:14px;font-size:9px;
-  text-shadow:0 2px 6px #000;color:#eef3ff
+  position:absolute;left:-24px;right:-24px;bottom:-20px;line-height:14px;font-size:9px;
+  background:rgba(3,6,12,.62);border-radius:4px;text-shadow:0 1px 3px #000;color:#eef3ff
 }
+#carouselLayer.t3 .car-slot:not(.pickable){opacity:.72}
 #carouselLayer.t3 .car-slot .ci{top:-7px;right:-7px}
 #carouselLayer.t3 .car-slot.pickable{
   border-color:#ffe08a;box-shadow:0 0 0 2px rgba(255,224,138,.55),0 0 30px rgba(255,224,138,.55)
@@ -671,10 +672,10 @@ aside.panel::before{
 .aug-card .reroll:hover{border-color:var(--gold);color:var(--gold-lt);background:rgba(233,196,106,.12)}
 .aug-card .reroll:disabled{opacity:.32;cursor:not-allowed}
 .aug-card .swap-note{font-size:9px;color:var(--dim);text-align:center}
-.aug-card.t1{--tier:#d08a4e;border-color:rgba(208,138,78,.55);box-shadow:0 0 30px -18px #d08a4e,inset 0 0 50px -30px #d08a4e}
-.aug-card.t1 .atier{background:linear-gradient(180deg,rgba(208,138,78,.4),rgba(208,138,78,.15));color:#ffd7b0}
-.aug-card.t2{--tier:#cfe0f2;border-color:rgba(201,216,232,.6);box-shadow:0 0 34px -18px #cfe0f2,inset 0 0 50px -28px #cfe0f2}
-.aug-card.t2 .atier{background:linear-gradient(180deg,rgba(201,216,232,.35),rgba(201,216,232,.12));color:#eaf3ff}
+.aug-card.t1{--tier:#cfe0f2;border-color:rgba(201,216,232,.6);box-shadow:0 0 34px -18px #cfe0f2,inset 0 0 50px -28px #cfe0f2}
+.aug-card.t1 .atier{background:linear-gradient(180deg,rgba(201,216,232,.4),rgba(201,216,232,.14));color:#eaf3ff}
+.aug-card.t2{--tier:#e9c46a;border-color:rgba(233,196,106,.65);box-shadow:0 0 36px -16px #e9c46a,inset 0 0 50px -26px #e9c46a}
+.aug-card.t2 .atier{background:linear-gradient(180deg,rgba(233,196,106,.4),rgba(233,196,106,.14));color:#fff3cf}
 .aug-card.t3{
   --tier:#a9ecff;border-color:rgba(169,236,255,.7);
   box-shadow:0 0 44px -16px rgba(120,220,255,.85),inset 0 0 60px -26px rgba(160,240,255,.7)
@@ -4596,10 +4597,10 @@ function refreshShop() {
 
   if ($('goldBig')) $('goldBig').textContent = Math.floor(S.gold);
   var interest = Math.min(interestCap(), Math.floor(S.gold / 10));
-  if ($('interestTxt')) $('interestTxt').innerHTML = '이자 <b>+' + interest + '</b> <span style="color:#7f8fb0">(최대 +' + interestCap() + ')</span>';
+  if ($('interestTxt')) $('interestTxt').innerHTML = '이자 <b>+' + interest + '</b>';
   if ($('streakBadge')) {
     var n = Math.abs(S.streak);
-    var txt = n === 0 ? '연승 없음' : (S.streak > 0 ? '🔥 연승 ' + n : '💧 연패 ' + n);
+    var txt = n === 0 ? '' : (S.streak > 0 ? '🔥 연승 ' + n : '💧 연패 ' + n);
     $('streakBadge').textContent = txt;
     $('streakBadge').className = 'streakBadge' + (n >= 2 ? (S.streak > 0 ? ' win' : ' lose') : '');
   }
@@ -8115,7 +8116,7 @@ function carousel3D(dt) {
       v.group.visible = !s.takenBy;
       v.group.position.set(x, 0.08 + (s.takenBy ? 0 : Math.sin(T3.clock * 2 + i) * 0.03), z);
       v.group.rotation.y = ang;
-      var pr = project3D(x, 0.9, z);
+      var pr = project3D(x, 0.72, z);
       var el2 = document.querySelector('.car-slot[data-car="' + s.idx + '"]');
       if (el2 && !pr.behind) {
         el2.style.transform = 'translate(' + (pr.x - cw / 2) + 'px,' + (pr.y - ch / 2) + 'px)';
