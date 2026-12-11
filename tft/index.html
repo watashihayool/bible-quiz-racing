@@ -6765,7 +6765,7 @@ var T3 = {
   lamps: [], tune: null, deadPool: []
 };
 var HEX_R = 1;
-var T3_CAM = { fov: 34, x: 0, y: 13.4, z: 15.2, tx: 0, ty: 0.9, tz: 0.2 };
+var T3_CAM = { fov: 31, x: 0, y: 17.6, z: 21.4, tx: 0, ty: 0.75, tz: 1.1 };
 
 function hexPos(r, c) {
   return {
@@ -6946,11 +6946,11 @@ function buildArena3D() {
       var p = hexPos(r, c);
       var ally = r >= PLAYER_ROW0;
       var mat = new THREE.MeshStandardMaterial({
-        color: ally ? 0x14263c : 0x2a1720,
-        emissive: ally ? 0x0d2b46 : 0x35121a,
-        emissiveIntensity: ally ? 0.55 : 0.5,
-        roughness: 0.34,
-        metalness: 0.42,
+        color: ally ? 0x111c2b : 0x1e1418,
+        emissive: ally ? 0x0a1e33 : 0x2a0f14,
+        emissiveIntensity: ally ? 0.42 : 0.38,
+        roughness: 0.36,
+        metalness: 0.45,
         transparent: true,
         opacity: 0.96
       });
@@ -6963,7 +6963,7 @@ function buildArena3D() {
       T3.pickables.push(mesh);
 
       var edge = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({
-        color: ally ? 0x4a8ec8 : 0x9d4a58, transparent: true, opacity: 0.55
+        color: ally ? 0x3f7fb0 : 0x8a3b46, transparent: true, opacity: 0.42
       }));
       mesh.add(edge);
     }
@@ -7020,28 +7020,32 @@ function buildBench3D() {
 
 function buildInterest3D() {
   var THREE = T3.T;
-  var xL = -7.15, xR = 7.15;
+  var xL = -6.95, xR = 6.95;
   [xL, xR].forEach(function (x) {
-    var tray = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 6.4), M3(0x0b1220, { r: 0.4, m: 0.5 }));
-    tray.position.set(x, -0.05, 0.4);
+    var tray = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.1, 6.0), M3(0x0a111c, { r: 0.55, m: 0.4 }));
+    tray.position.set(x, -0.02, 0);
     tray.receiveShadow = true;
     T3.scene.add(tray);
-    var strip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 6.3), M3(0xe9c46a, { r: 0.3, m: 0.9, e: 0x5a4318, ei: 0.7 }));
-    strip.position.set(x + (x > 0 ? -0.29 : 0.29), 0.04, 0.4);
-    T3.scene.add(strip);
+    var lip = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.03, 6.05), M3(0xc9a95a, { r: 0.35, m: 0.9, e: 0x4a3410, ei: 0.5 }));
+    lip.position.set(x, 0.035, 0);
+    T3.scene.add(lip);
     for (var i = 0; i < 5; i++) {
-      var z = -2.15 + i * 1.25;
-      var socket = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.06, 18), M3(0x060a12, { r: 0.9, m: 0.2 }));
-      socket.rotation.x = Math.PI / 2;
-      socket.position.set(x, 0.02, z);
+      var z = -2.1 + i * 1.05;
+      var socket = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.3, 0.07, 20), M3(0x05080f, { r: 0.9, m: 0.2 }));
+      socket.position.set(x, 0.06, z);
       T3.scene.add(socket);
       var coin = new THREE.Group();
-      var disc = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 20), M3(0xf0c85f, { r: 0.25, m: 0.95, e: 0x6b4a10, ei: 0.55 }));
+      var disc = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.06, 24), M3(0xf3cf72, { r: 0.22, m: 0.95, e: 0x6b4a10, ei: 0.7 }));
       disc.rotation.x = Math.PI / 2;
       coin.add(disc);
-      var ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.022, 8, 22), M3(0xffeaa6, { r: 0.2, m: 0.9, e: 0x8a6a20, ei: 0.8 }));
+      var ring = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.022, 8, 24), M3(0xffeaa6, { r: 0.18, m: 0.9, e: 0x8a6a20, ei: 1.0 }));
       coin.add(ring);
-      coin.position.set(x, 0.16, z);
+      var spark = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({
+        map: softDiscTexture('rgba(255,210,110,0.85)', 'rgba(255,170,40,0.15)'),
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55
+      }));
+      coin.add(spark);
+      coin.position.set(x, 0.31, z);
       coin.visible = false;
       T3.scene.add(coin);
       T3.coinSolids.push(coin);
@@ -8142,8 +8146,8 @@ function ensurePortraitRenderer(px) {
     var rl = new THREE.DirectionalLight(0x7fd4ff, 1.1);
     rl.position.set(-3, 2.2, -2.2);
     T3.portraitScene.add(rl);
-    var shadow = new THREE.Mesh(new THREE.CircleGeometry(0.62, 24), new THREE.MeshBasicMaterial({
-      map: softDiscTexture('rgba(0,0,0,0.55)', 'rgba(0,0,0,0.1)'), transparent: true, depthWrite: false
+    var shadow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), new THREE.MeshBasicMaterial({
+      map: softDiscTexture('rgba(0,0,0,0.42)', 'rgba(0,0,0,0.06)'), transparent: true, depthWrite: false
     }));
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.002;
@@ -8166,8 +8170,20 @@ function portrait3D(champId, px) {
   try {
     ensurePortraitRenderer(px);
     var mdl = makeChampion3D(c.look, {});
-    mdl.rotation.y = 0.18;
     T3.portraitScene.add(mdl);
+    var box = new T3.T.Box3().setFromObject(mdl);
+    var size = new T3.T.Vector3();
+    box.getSize(size);
+    var center = new T3.T.Vector3();
+    box.getCenter(center);
+    var fov = T3.portraitCam.fov * Math.PI / 180;
+    var fitH = (size.y / 2) / Math.tan(fov / 2);
+    var fitW = (size.x / 2) / (Math.tan(fov / 2) * T3.portraitCam.aspect);
+    var dist = Math.max(fitH, fitW) * 1.16 + size.z * 0.45;
+    var dir = new T3.T.Vector3(0.3, 0.14, 1).normalize();
+    T3.portraitCam.position.copy(center).addScaledVector(dir, dist);
+    T3.portraitCam.lookAt(center.x, center.y - size.y * 0.02, center.z);
+    T3.portraitCam.updateProjectionMatrix();
     T3.portraitR.render(T3.portraitScene, T3.portraitCam);
     url = T3.portraitR.domElement.toDataURL('image/png');
     T3.portraitScene.remove(mdl);
