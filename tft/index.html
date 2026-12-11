@@ -7507,7 +7507,7 @@ function makeHpBar() {
   var tex = new T3.T.CanvasTexture(c);
   if ('colorSpace' in tex) tex.colorSpace = T3.T.SRGBColorSpace;
   var sp = new T3.T.Sprite(new T3.T.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
-  sp.scale.set(1.35, 0.32, 1);
+  sp.scale.set(1.1, 0.26, 1);
   sp.renderOrder = 10;
   return { sprite: sp, canvas: c, tex: tex, key: '' };
 }
@@ -7560,7 +7560,7 @@ function spawnView(key, champId, star, items, pos, team, hp, maxHp, mana, maxMan
     bar = makeHpBar();
     var bb = new T3.T.Box3().setFromObject(mdl);
     var hgt = Math.max(0.9, bb.max.y - bb.min.y);
-    bar.sprite.position.set(0, hgt + 0.42, 0);
+    bar.sprite.position.set(0, hgt + 0.3, 0);
     g.add(bar.sprite);
     updateHpBar(bar, hp, maxHp, mana, maxMana, team, star || 1);
   }
@@ -7826,13 +7826,13 @@ function boltFx(a, b, color) {
 }
 
 function pillarFx(x, z, color, life) {
-  var geo = new T3.T.CylinderGeometry(0.34, 0.55, 5.2, 20, 1, true);
+  var geo = new T3.T.CylinderGeometry(0.26, 0.44, 3.6, 20, 1, true);
   var m = new T3.T.Mesh(geo, new T3.T.MeshBasicMaterial({
     color: color, transparent: true, opacity: 0.7, blending: T3.T.AdditiveBlending, depthWrite: false, side: T3.T.DoubleSide
   }));
-  m.position.set(x, 2.6, z);
+  m.position.set(x, 1.8, z);
   fxPush(m, life || 0.9, function (o, k) {
-    o.material.opacity = 0.7 * (1 - k);
+    o.material.opacity = 0.55 * (1 - k);
     o.scale.set(1 + k * 0.4, 1, 1 + k * 0.4);
   });
 }
@@ -7935,10 +7935,10 @@ function vfxCast(u) {
   var p = hexPos(u.r, u.c);
   if (u.__v) { u.__v.cast = 0.55; u.__v.group.rotation.y = u.team === 'enemy' ? 0 : Math.PI; }
   var col = u.champ.look.kind === 'holy' ? 0xffe9a8 : 0x9fe8ff;
-  groundRing(p.x, p.z, col, 1.5, 0.6);
-  spawnSparks(p.x, 0.8, p.z, col, 7, 1.4);
-  if (u.champ.look.kind === 'holy' || u.champ.skill && u.champ.skill.type === 'miracle') {
-    pillarFx(p.x, p.z, 0xfff0b8, 1.1);
+  groundRing(p.x, p.z, col, 1.35, 0.5);
+  spawnSparks(p.x, 0.8, p.z, col, 5, 1.2);
+  if (u.champ.look.kind === 'holy' || (u.champ.skill && u.champ.skill.type === 'miracle')) {
+    pillarFx(p.x, p.z, 0xfff0b8, 0.95);
   }
 }
 
@@ -8030,8 +8030,8 @@ function fx3D(kind, r, c, r2, c2, color, life) {
       spawnSparks(p.x, 0.95, p.z, col, 4, 1.5);
       break;
     case 'cast':
-      groundRing(p.x, p.z, col, 1.3, 0.5);
-      pillarFx(p.x, p.z, col, 0.55);
+      groundRing(p.x, p.z, col, 1.15, 0.42);
+      spawnSparks(p.x, 0.8, p.z, col, 4, 1.1);
       break;
     case 'burstbig':
       groundRing(p.x, p.z, col, 2.2, 1.0);
