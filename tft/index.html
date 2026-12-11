@@ -6765,7 +6765,7 @@ var T3 = {
   lamps: [], tune: null, deadPool: []
 };
 var HEX_R = 1;
-var T3_CAM = { fov: 31, x: 0, y: 17.6, z: 21.4, tx: 0, ty: 0.75, tz: 1.1 };
+var T3_CAM = { fov: 33, x: 0, y: 19.6, z: 14.9, tx: 0, ty: 0.15, tz: 1.05 };
 
 function hexPos(r, c) {
   return {
@@ -6987,34 +6987,36 @@ function buildArena3D() {
 
 function buildBench3D() {
   var THREE = T3.T;
-  var z = (BOARD_ROWS - 1) * 1.5 * HEX_R - (BOARD_ROWS / 2 - 0.5) * 1.5 * HEX_R + 2.35;
-  z = 6.2;
-  var geo = new THREE.CylinderGeometry(0.62, 0.68, 0.22, 6);
+  var z = 6.55;
+  var geo = new THREE.CylinderGeometry(0.6, 0.66, 0.34, 6);
   geo.rotateY(Math.PI / 6);
   var edgeGeo = new THREE.EdgesGeometry(geo);
   for (var i = 0; i < 9; i++) {
-    var x = (i - 4) * 1.55;
+    var x = (i - 4) * 1.62;
     var mat = new THREE.MeshStandardMaterial({
-      color: 0x152134, emissive: 0x0a1626, emissiveIntensity: 0.6,
-      roughness: 0.3, metalness: 0.5
+      color: 0x18273c, emissive: 0x0c2033, emissiveIntensity: 0.75,
+      roughness: 0.3, metalness: 0.55
     });
     var pad = new THREE.Mesh(geo, mat);
-    pad.position.set(x, -0.09, z);
+    pad.position.set(x, 0.03, z);
     pad.receiveShadow = true;
     pad.userData.loc = { t: 'bench', i: i };
     T3.scene.add(pad);
     T3.benchPads.push(pad);
     T3.pickables.push(pad);
-    var edge = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: 0x9a7c3f, transparent: true, opacity: 0.55 }));
+    var edge = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: 0xc9a95a, transparent: true, opacity: 0.7 }));
     pad.add(edge);
   }
-  /* 대기석 뒤 받침 */
-  var shelf = new THREE.Mesh(new THREE.BoxGeometry(14.6, 0.35, 1.9), M3(0x0d1522, { r: 0.6, m: 0.3 }));
-  shelf.position.set(0, -0.24, 6.2);
+  /* 대기석 받침판 + 뒤 레일 */
+  var shelf = new THREE.Mesh(new THREE.BoxGeometry(15.4, 0.26, 1.85), M3(0x0c1420, { r: 0.65, m: 0.3 }));
+  shelf.position.set(0, -0.16, z);
   shelf.receiveShadow = true;
   T3.scene.add(shelf);
-  var rim = new THREE.Mesh(new THREE.BoxGeometry(14.7, 0.05, 0.06), M3(0xe9c46a, { r: 0.35, m: 0.8, e: 0x5a4318, ei: 0.6 }));
-  rim.position.set(0, 0.02, 7.18);
+  var backRail = new THREE.Mesh(new THREE.BoxGeometry(15.4, 0.5, 0.1), M3(0x0a111c, { r: 0.6, m: 0.35 }));
+  backRail.position.set(0, 0.02, z + 0.95);
+  T3.scene.add(backRail);
+  var rim = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.05, 0.07), M3(0xe9c46a, { r: 0.35, m: 0.85, e: 0x6a4a14, ei: 0.8 }));
+  rim.position.set(0, 0.28, z + 0.95);
   T3.scene.add(rim);
 }
 
@@ -7526,7 +7528,7 @@ function spawnView(key, champId, star, items, pos, team, hp, maxHp, mana, maxMan
     g.add(bar.sprite);
     updateHpBar(bar, hp, maxHp, mana, maxMana, team, star || 1);
   }
-  g.position.set(pos.x, 0.02, pos.z);
+  g.position.set(pos.x, team === 'bench' ? 0.2 : 0.02, pos.z);
   g.rotation.y = (team === 'enemy' || team === 'bench' || team === 'carousel') ? 0 : Math.PI;
   T3.scene.add(g);
   return {
