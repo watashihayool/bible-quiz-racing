@@ -64,7 +64,7 @@ export class HUD {
       btnAgain: $('btn-again'),
     };
 
-    this._cache = { lap: -1, timer: '', rank: -1, streak: -1, speed: -1, quizSec: -1 };
+    this._cache = { lap: -1, timer: '', rank: -1, rankTotal: -1, streak: -1, speed: -1, quizSec: -1 };
     this._mapCtx = this.el.minimap.getContext('2d');
     this._speedoCtx = this.el.speedo.getContext('2d');
     this._setupCanvas(this.el.minimap, 220);
@@ -75,6 +75,16 @@ export class HUD {
     this._feedTimers = [];
     this._speedoAcc = 0;
     this._lastItemState = '';
+
+    // 캔버스 2D 스로틀/캐시 (매 프레임 전체 다시 그리기 방지)
+    this._mapPath = null;
+    this._mapFovGrad = null;
+    this._lastMapT = 0;
+    this._lastSpeedoT = 0;
+    this._speedoKmh = -1;
+    this._speedoBoost = null;
+    this._speedoTicks = null;
+    this._quizSlotKey = '';
 
     this.el.btnStart?.addEventListener('click', () => onStart?.());
     this.el.btnResume?.addEventListener('click', () => onResume?.());
@@ -147,10 +157,12 @@ export class HUD {
   }
 
   setRank(rank, total) {
-    if (this._cache.rank === rank) return;
+    const t = Number.isFinite(total) ? total : 1;
+    if (this._cache.rank === rank && this._cache.rankTotal === t) return;
     this._cache.rank = rank;
+    this._cache.rankTotal = t;
     if (this.el.rankCurrent) this.el.rankCurrent.textContent = rank;
-    if (this.el.rankTotal) this.el.rankTotal.textContent = total;
+    if (this.el.rankTotal) this.el.rankTotal.textContent = t;
   }
 
   setStreak(n) {
@@ -268,8 +280,12 @@ export class HUD {
   }
 
   setQuizSlot(text, progress = 0, alert = false) {
+    const pct = Math.round(progress * 100);
+    const key = `${text}|${pct}|${alert ? 1 : 0}`;
+    if (key === this._quizSlotKey) return;
+    this._quizSlotKey = key;
     if (this.el.quizSlotText) this.el.quizSlotText.textContent = text;
-    if (this.el.quizSlotProgress) this.el.quizSlotProgress.style.width = `${Math.round(progress * 100)}%`;
+    if (this.el.quizSlotProgress) this.el.quizSlotProgress.style.width = `${pct}%`;
     this.el.quizSlot?.classList.toggle('alert', alert);
   }
 
@@ -305,99 +321,173 @@ export class HUD {
   }
 
   // ── 미니맵 ───────────────────────────────────────────────
-  drawMinimap(player, rivals) {
-    const ctx = this._mapCtx;
+  /** 트랙 경로·시작선은 한 번만 Path2D 로 만들어 두고 재사용 */
+  _buildMapPath() {
     const size = 220;
     const pad = 24;
-    ctx.clearRect(0, 0, size, size);
-
     const scale = (size - pad * 2) / 1.0;
     const toX = (n) => pad + n * scale;
     const toY = (n) => pad + n * scale;
-
-    // 트랙
-    ctx.beginPath();
+    const path = new Path2D();
     this.mapPoints.forEach((p, i) => {
       const x = toX(p.x);
       const y = toY(p.y);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+      if (i === 0) path.moveTo(x, y);
+      else path.lineTo(x, y);
     });
-    ctx.closePath();
+    path.closePath();
+    this._mapPath = path;
+    this._mapToXY = { toX, toY };
+  }
+
+  drawMinimap(player, rivals) {
+    // 미니맵은 초당 15회만 갱신 (매 프레임 그림자·그라디언트 비용 제거)
+    const now = performance.now();
+    if (now - this._lastMapT < 66) return;
+    this._lastMapT = now;
+
+    const ctx = this._mapCtx;
+    const size = 220;
+    if (!this._mapPath) this._buildMapPath();
+    const { toX, toY } = this._mapToXY;
+    ctx.clearRect(0, 0, size, size);
+
+    // 트랙 (정적 경로 캐시 사용)
+    ctx.lineJoin = 'round';
     ctx.strokeStyle = 'rgba(62, 242, 255, 0.18)';
     ctx.lineWidth = 10;
-    ctx.lineJoin = 'round';
-    ctx.stroke();
+    ctx.stroke(this._mapPath);
     ctx.strokeStyle = 'rgba(130, 220, 255, 0.85)';
     ctx.lineWidth = 2;
-    ctx.shadowColor = 'rgba(62,242,255,0.9)';
-    ctx.shadowBlur = 8;
-    ctx.stroke();
-    ctx.shadowBlur = 0;
+    ctx.stroke(this._mapPath);
 
     // 시작선
     const start = this.mapPoints[0];
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(toX(start.x) - 3, toY(start.y) - 3, 6, 6);
 
-    // AI
-    if (rivals) {
+    // 다른 레이서(멀티플레이) — 흰 테두리 + 색 점으로 겹쳐도 구분되게
+    if (rivals && rivals.length) {
       for (const r of rivals) {
         const p = this.track.worldToMap(r.x, r.z);
+        const px = toX(p.x);
+        const py = toY(p.y);
         ctx.beginPath();
-        ctx.arc(toX(p.x), toY(p.y), 3.4, 0, Math.PI * 2);
-        ctx.fillStyle = r.color || '#ff3ea5';
-        ctx.shadowColor = ctx.fillStyle;
-        ctx.shadowBlur = 6;
+        ctx.arc(px, py, 6.4, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(8, 16, 32, 0.55)';
         ctx.fill();
-        ctx.shadowBlur = 0;
+        ctx.beginPath();
+        ctx.arc(px, py, 4.4, 0, Math.PI * 2);
+        ctx.fillStyle = r.color || '#ff3ea5';
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
       }
     }
 
-    // 플레이어(바라보는 방향이 한눈에 보이는 화살표 + 시야 부채꼴)
+    // 내 차(화살표) — 가장 크고 밝게, 이중 테두리 + 발광 링
     if (player) {
       const p = this.track.worldToMap(player.x, player.z);
       const x = toX(p.x);
       const y = toY(p.y);
       ctx.save();
       ctx.translate(x, y);
-      // 캔버스 +y는 월드 +z, 화살표는 위(-y)를 향하도록 그려져 있으므로 Math.PI - player.yaw 회전
       ctx.rotate(Math.PI - player.yaw);
 
-      // 앞쪽 시야 부채꼴
-      const fovGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
-      fovGrad.addColorStop(0, 'rgba(255, 232, 102, 0.48)');
-      fovGrad.addColorStop(1, 'rgba(255, 232, 102, 0)');
+      if (!this._mapFovGrad) {
+        const fovGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 24);
+        fovGrad.addColorStop(0, 'rgba(255, 232, 102, 0.5)');
+        fovGrad.addColorStop(1, 'rgba(255, 232, 102, 0)');
+        this._mapFovGrad = fovGrad;
+      }
+      // 시야 부채꼴
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.arc(0, 0, 22, -Math.PI / 2 - 0.48, -Math.PI / 2 + 0.48);
+      ctx.arc(0, 0, 24, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5);
       ctx.closePath();
-      ctx.fillStyle = fovGrad;
+      ctx.fillStyle = this._mapFovGrad;
       ctx.fill();
 
-      // 뚜렷한 방향 화살표
+      // 밝은 링
       ctx.beginPath();
-      ctx.moveTo(0, -10.5);
-      ctx.lineTo(6.5, 4.5);
-      ctx.lineTo(2.2, 2.5);
-      ctx.lineTo(2.2, 7.5);
-      ctx.lineTo(-2.2, 7.5);
-      ctx.lineTo(-2.2, 2.5);
-      ctx.lineTo(-6.5, 4.5);
-      ctx.closePath();
-      ctx.fillStyle = '#ffe14d';
-      ctx.strokeStyle = '#1b263b';
-      ctx.lineWidth = 2;
-      ctx.lineJoin = 'round';
-      ctx.stroke();
+      ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 225, 77, 0.22)';
       ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(255, 225, 77, 0.75)';
+      ctx.stroke();
+
+      // 방향 화살표(검정 테두리 + 노랑 + 흰 테두리)
+      const arrow = new Path2D();
+      arrow.moveTo(0, -12.5);
+      arrow.lineTo(7.6, 5.4);
+      arrow.lineTo(2.6, 3.0);
+      arrow.lineTo(2.6, 8.8);
+      arrow.lineTo(-2.6, 8.8);
+      arrow.lineTo(-2.6, 3.0);
+      arrow.lineTo(-7.6, 5.4);
+      arrow.closePath();
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 4.6;
+      ctx.strokeStyle = '#0b1a2b';
+      ctx.stroke(arrow);
+      ctx.fillStyle = '#ffe14d';
+      ctx.fill(arrow);
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke(arrow);
       ctx.restore();
-      ctx.shadowBlur = 0;
     }
   }
 
   // ── 속도계 ───────────────────────────────────────────────
+  /** 눈금·배경 링은 오프스크린 캔버스에 한 번만 그린다 */
+  _buildSpeedoTicks() {
+    const size = 260;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const off = document.createElement('canvas');
+    off.width = size * dpr;
+    off.height = size * dpr;
+    const c = off.getContext('2d');
+    c.scale(dpr, dpr);
+    const cx = size / 2;
+    const cy = size / 2 + 6;
+    const r = 96;
+    const startA = Math.PI * 0.78;
+    const endA = Math.PI * 2.22;
+
+    c.beginPath();
+    c.arc(cx, cy, r, startA, endA);
+    c.strokeStyle = 'rgba(120, 180, 255, 0.12)';
+    c.lineWidth = 12;
+    c.lineCap = 'round';
+    c.stroke();
+
+    for (let i = 0; i <= 13; i++) {
+      const t = i / 13;
+      const a = startA + (endA - startA) * t;
+      const inner = r - (i % 2 === 0 ? 20 : 14);
+      c.beginPath();
+      c.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+      c.lineTo(cx + Math.cos(a) * (r - 7), cy + Math.sin(a) * (r - 7));
+      c.strokeStyle = t > 0.85 ? 'rgba(255,77,109,0.8)' : 'rgba(160, 200, 255, 0.35)';
+      c.lineWidth = i % 2 === 0 ? 2 : 1;
+      c.stroke();
+    }
+    this._speedoTicks = off;
+  }
+
   drawSpeedo(kmh, boosting) {
+    // 값이 바뀌지 않았으면 그리지 않고, 바뀌어도 초당 20회로 제한
+    const now = performance.now();
+    if (kmh === this._speedoKmh && boosting === this._speedoBoost) return;
+    if (now - this._lastSpeedoT < 50) return;
+    this._lastSpeedoT = now;
+    this._speedoKmh = kmh;
+    this._speedoBoost = boosting;
+
+    if (!this._speedoTicks) this._buildSpeedoTicks();
     const ctx = this._speedoCtx;
     const size = 260;
     const cx = size / 2;
@@ -409,27 +499,7 @@ export class HUD {
     const ratio = Math.max(0, Math.min(1, kmh / max));
 
     ctx.clearRect(0, 0, size, size);
-
-    // 배경 트랙
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, startA, endA);
-    ctx.strokeStyle = 'rgba(120, 180, 255, 0.12)';
-    ctx.lineWidth = 12;
-    ctx.lineCap = 'round';
-    ctx.stroke();
-
-    // 눈금
-    for (let i = 0; i <= 13; i++) {
-      const t = i / 13;
-      const a = startA + (endA - startA) * t;
-      const inner = r - (i % 2 === 0 ? 20 : 14);
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
-      ctx.lineTo(cx + Math.cos(a) * (r - 7), cy + Math.sin(a) * (r - 7));
-      ctx.strokeStyle = t > 0.85 ? 'rgba(255,77,109,0.8)' : 'rgba(160, 200, 255, 0.35)';
-      ctx.lineWidth = i % 2 === 0 ? 2 : 1;
-      ctx.stroke();
-    }
+    ctx.drawImage(this._speedoTicks, 0, 0, size, size);
 
     // 속도 아크
     if (ratio > 0.005) {
@@ -441,10 +511,8 @@ export class HUD {
       ctx.arc(cx, cy, r, startA, startA + (endA - startA) * ratio);
       ctx.strokeStyle = boosting ? '#ffb44d' : grad;
       ctx.lineWidth = 12;
-      ctx.shadowColor = boosting ? 'rgba(255,180,77,0.9)' : 'rgba(62,242,255,0.7)';
-      ctx.shadowBlur = boosting ? 24 : 14;
+      ctx.lineCap = 'round';
       ctx.stroke();
-      ctx.shadowBlur = 0;
     }
 
     // 바늘
@@ -455,10 +523,7 @@ export class HUD {
     ctx.strokeStyle = boosting ? '#ffd08a' : '#eaf6ff';
     ctx.lineWidth = 2.6;
     ctx.lineCap = 'round';
-    ctx.shadowColor = boosting ? '#ffb44d' : '#3ef2ff';
-    ctx.shadowBlur = 10;
     ctx.stroke();
-    ctx.shadowBlur = 0;
 
     ctx.beginPath();
     ctx.arc(cx, cy, 4, 0, Math.PI * 2);

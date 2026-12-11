@@ -65,15 +65,14 @@ export class LobbyController {
   }
 
   _buildCustomGrids() {
-    const thumbs = generateCustomThumbnails();
     const renderCards = (container, list, imgMap, key) => {
       if (!container) return;
       container.innerHTML = list.map((item) => {
-        const src = imgMap[item.id] || '';
+        const src = imgMap ? imgMap[item.id] || '' : '';
         const active = this.custom[key] === item.id ? 'is-active' : '';
         return `
           <button type="button" class="custom-thumb-card ${active}" data-key="${key}" data-val="${item.id}">
-            ${src ? `<img src="${src}" alt="${item.label}" />` : ''}
+            ${src ? `<img src="${src}" alt="${item.label}" />` : '<span class="thumb-loading"></span>'}
             <span>${item.label}</span>
           </button>`;
       }).join('');
@@ -88,9 +87,32 @@ export class LobbyController {
       });
     };
 
-    renderCards(this.el.shapeGrid, SHAPE_LIST, thumbs.shapes, 'bodyShape');
-    renderCards(this.el.charGrid, CHAR_LIST, thumbs.chars, 'character');
-    renderCards(this.el.accGrid, ACC_LIST, thumbs.accs, 'accessory');
+    // 카드 뼀대는 즉시 그리고, 3D 썸네일은 첫 프레임 이후 유휴 시간에 생성한다(초기 로딩 렉 방지)
+    renderCards(this.el.shapeGrid, SHAPE_LIST, null, 'bodyShape');
+    renderCards(this.el.charGrid, CHAR_LIST, null, 'character');
+    renderCards(this.el.accGrid, ACC_LIST, null, 'accessory');
+
+    const fill = () => {
+      const thumbs = generateCustomThumbnails();
+      const applyImgs = (container, imgMap) => {
+        if (!container || !imgMap) return;
+        container.querySelectorAll('.custom-thumb-card').forEach((btn) => {
+          const src = imgMap[btn.dataset.val];
+          if (!src) return;
+          const img = document.createElement('img');
+          img.src = src;
+          img.alt = btn.textContent.trim();
+          btn.querySelector('.thumb-loading')?.replaceWith(img);
+        });
+      };
+      applyImgs(this.el.shapeGrid, thumbs.shapes);
+      applyImgs(this.el.charGrid, thumbs.chars);
+      applyImgs(this.el.accGrid, thumbs.accs);
+    };
+    const schedule = window.requestIdleCallback
+      ? (fn) => window.requestIdleCallback(fn, { timeout: 2500 })
+      : (fn) => setTimeout(fn, 350);
+    schedule(fill);
   }
 
   _openCustomScreen(returnTo) {
@@ -134,8 +156,12 @@ export class LobbyController {
 
       const tick = () => {
         if (!this._preview) return;
+        // 대기실이 화면에 없을 때는 렌더 루프를 멈춘다(백그라운드 WebGL 렌더 방지)
+        if (this.el.lobbyScreen?.hidden) {
+          this._previewTimer = setTimeout(() => requestAnimationFrame(tick), 500);
+          return;
+        }
         requestAnimationFrame(tick);
-        if (this.el.lobbyScreen?.hidden) return;
         this._preview.angle += 0.018;
         this._preview.holder.rotation.y = this._preview.angle;
         this._preview.renderer.render(this._preview.scene, this._preview.camera);
@@ -339,7 +365,11 @@ export class LobbyController {
     const list = Object.entries(players).map(([uid, p]) => ({ uid, ...p }));
     const myUid = room.user?.uid;
 
-    if (this.el.lobbyGrid) {
+    // 경기 중이거나 대기실이 화면에 없으면 20칸 그리드를 다시 그리지 않는다 (초당 수십 번 innerHTML 방지)
+    const lobbyVisible = this.el.lobbyScreen && !this.el.lobbyScreen.hidden && !this.activeMatch;
+    const now = performance.now();
+    if (this.el.lobbyGrid && lobbyVisible && now - (this._lastGridT || 0) >= 150) {
+      this._lastGridT = now;
       this.el.lobbyCount.textContent = `${list.length} / 20명`;
       const bySlot = new Map(list.map((p) => [p.slot, p]));
       let html = '';
@@ -380,6 +410,7 @@ export class LobbyController {
         isHost: room.isHost,
         myUid,
         players,
+        gridOrder: meta.gridOrder || null,
       });
     } else if (meta.state === 'paused' && this.activeMatch) {
       this.game.togglePause(true);
@@ -390,7 +421,9 @@ export class LobbyController {
       this.game.finishMultiplayer();
     }
 
-    if (this.activeMatch) {
+    // 원격 참가자 동기화는 초당 15회로 제한 (보간이 사이를 채운다)
+    if (this.activeMatch && now - (this._lastSyncT || 0) >= 66) {
+      this._lastSyncT = now;
       this.game.syncRemotePlayers(players, myUid);
     }
   }

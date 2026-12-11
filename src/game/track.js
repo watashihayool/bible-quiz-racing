@@ -12,8 +12,10 @@ import { asphaltTexture, curbTexture, checkerTexture, bannerTexture, arrowTextur
 
 const UP = new THREE.Vector3(0, 1, 0);
 
-// 서킷 제어점 (x, y, z) — 시작선은 (0,0,0), +x 방향으로 출발 (총 ~2,200m 대형 서킷, 1바퀴 약 50초)
-const CONTROL_POINTS = [
+// 서킷 제어점 (x, y, z) — 시작선은 (0,0,0), +x 방향으로 출발
+// SCALE 로 전체 도형을 늘려 1바퀴 약 3,600m 의 긴 서킷을 만든다.
+const TRACK_SCALE = 1.42;
+const RAW_CONTROL_POINTS = [
   [0, 0, 0],
   [125, 0, -2],
   [245, 2.0, -30],
@@ -40,12 +42,9 @@ const CONTROL_POINTS = [
   [-72, 0.2, 18],
   [-22, 0, 2],
 ];
+const CONTROL_POINTS = RAW_CONTROL_POINTS.map(([x, y, z]) => [x * TRACK_SCALE, y, z * TRACK_SCALE]);
 
-// 갈림길(분기로) 구간 — 좌(부스터)·우(안전/아이템) 두 갈래로 나뉘었다가 합쳐짐
-export const SPLIT_ZONES = [
-  { start: 0.21, end: 0.30 },
-  { start: 0.65, end: 0.74 },
-];
+// 갈림길 없음 — 처음부터 끝까지 단일 5차선 트랙
 
 export class Track {
   constructor(scene) {
@@ -71,31 +70,12 @@ export class Track {
     this._buildRoad();
     this._buildCurbsAndGlow();
     this._buildRails();
-    this._buildSplitZones();
     this._buildMarkings();
     this._buildStartGate();
     this._buildCheckpoints();
     this._buildRainbowArches();
     this._buildArrows();
     this._buildBoostPads();
-  }
-
-  isSplitAt(progress) {
-    const p = ((progress % 1) + 1) % 1;
-    return SPLIT_ZONES.some((z) => p >= z.start && p <= z.end);
-  }
-
-  /** 현재 progress 위치에서의 갈림길 도로/펜스 바깥 확장 폭 (0..6.5m) */
-  splitExtraAt(progress) {
-    const u = ((progress % 1) + 1) % 1;
-    let extra = 0;
-    for (const z of SPLIT_ZONES) {
-      if (u >= z.start && u <= z.end) {
-        const tNorm = (u - z.start) / (z.end - z.start);
-        extra = Math.max(extra, Math.sin(tNorm * Math.PI) * 6.5);
-      }
-    }
-    return extra;
   }
 
   // ── 샘플(위치·접선·좌측 벡터) ───────────────────────────────
@@ -130,8 +110,9 @@ export class Track {
     return Math.floor(p * this.N) % this.N;
   }
 
-  /** 진행도(0..1)에 해당하는 연속 선형 보간 샘플 (다른 차들이 끊기지 않게 함) */
-  sampleAt(progress) {
+  /** 진행도(0..1)에 해당하는 연속 선형 보간 샘플 (다른 차들이 끊기지 않게 함)
+   *  out 을 넘기면 재사용 객체에 써서 매 프레임 할당을 없앨 수 있다. */
+  sampleAt(progress, out = null) {
     const p = ((progress % 1) + 1) % 1;
     const f = p * this.N;
     const i0 = Math.floor(f) % this.N;
@@ -139,6 +120,14 @@ export class Track {
     const a = f - Math.floor(f);
     const s0 = this.samples[i0];
     const s1 = this.samples[i1];
+    if (out) {
+      out.u = p;
+      out.p.lerpVectors(s0.p, s1.p, a);
+      out.t.lerpVectors(s0.t, s1.t, a).normalize();
+      out.l.lerpVectors(s0.l, s1.l, a).normalize();
+      out.index = i0;
+      return out;
+    }
     return {
       u: p,
       p: new THREE.Vector3().lerpVectors(s0.p, s1.p, a),
@@ -160,9 +149,10 @@ export class Track {
     return Math.atan2(t.x, t.z);
   }
 
-  /** 시작 그리드 위치(시작선 바로 뒤) */
-  getSpawn(lateral = -3.2) {
-    const progress = 0.986;
+  /** 시작 그리드 위치(시작선 바로 뒤) — 멀티플레이에서는 slot 별로
+   *  5열 × 4줄로 늘어선다. */
+  getSpawn(lateral = -3.2, row = 0) {
+    const progress = ((0.986 - row * CONFIG.gridRow) % 1 + 1) % 1;
     const s = this.sampleAt(progress);
     const position = s.p.clone().addScaledVector(s.l, lateral);
     return {
@@ -173,12 +163,26 @@ export class Track {
     };
   }
 
+  /** 20대 시작 그리드의 (진행도, 좌우 오프셋)
+   *   1~5 / 6~10 / 11~15 / 16~20 이 앞줄(결승선에 가까운 쪽)부터 5열 × 4행으로 늘어선다. */
+  gridSlot(slot = 0) {
+    const cols = CONFIG.gridCols || 5;
+    const idx = Math.max(0, Math.min(19, Math.floor(Number(slot) || 0)));
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    return {
+      index: idx,
+      lateral: (col - (cols - 1) / 2) * CONFIG.gridGap,
+      row,
+      progress: ((0.986 - row * CONFIG.gridRow) % 1 + 1) % 1,
+    };
+  }
+
   /**
    * 월드 좌표를 트랙 위로 투영한다.
    * @returns {{index:number, progress:number, lateral:number, center:THREE.Vector3, tangent:THREE.Vector3, left:THREE.Vector3, height:number, slope:number, distance:number}}
    */
-  project(position, hintIndex = null) {
-    const test = new THREE.Vector2(position.x, position.z);
+  project(position, hintIndex = null, out = null) {
     let best = -1;
     let bestD = Infinity;
 
@@ -191,7 +195,8 @@ export class Track {
         if (d < bestD) { bestD = d; best = i; }
       }
     } else {
-      const win = 70;
+      // 차량은 프레임당 최대 ~3.5m 이동하므로 ±32샘플(≈±74m) 창이면 넉넉하다
+      const win = 32;
       for (let k = -win; k <= win; k++) {
         const i = (hintIndex + k + this.N) % this.N;
         const s = this.samples[i];
@@ -213,38 +218,25 @@ export class Track {
     const slope = (next.p.y - s.p.y) / this.step;
     const height = s.p.y + slope * along;
 
-    void test;
-    return {
-      index: best,
-      progress,
-      lateral,
-      center: s.p,
-      tangent: s.t,
-      left: s.l,
-      height,
-      slope,
-      distance: Math.sqrt(bestD),
-    };
-  }
-
-  _splitExtraAt(i) {
-    const u = (i % this.N) / this.N;
-    let extra = 0;
-    for (const z of SPLIT_ZONES) {
-      if (u >= z.start && u <= z.end) {
-        const tNorm = (u - z.start) / (z.end - z.start);
-        extra = Math.max(extra, Math.sin(tNorm * Math.PI) * 6.5);
-      }
-    }
-    return extra;
+    const target = out || {};
+    target.index = best;
+    target.progress = progress;
+    target.lateral = lateral;
+    target.center = s.p;
+    target.tangent = s.t;
+    target.left = s.l;
+    target.height = height;
+    target.slope = slope;
+    target.distance = Math.sqrt(bestD);
+    return target;
   }
 
   // ── 지오메트리 헬퍼 ─────────────────────────────────────────
   /**
    * 진행 방향으로 이어지는 띠(ribbon) 생성.
-   * latA/latB: 좌우 오프셋, yA/yB: 높이 오프셋, followSplit: 갈림길 폭 확장 반영 여부
+   * latA/latB: 좌우 오프셋, yA/yB: 높이 오프셋
    */
-  _ribbon({ latA, latB, yA = 0, yB = 0, vTiles = 1, uTiles = 1, closed = true, followSplit = false }) {
+  _ribbon({ latA, latB, yA = 0, yB = 0, vTiles = 1, uTiles = 1, closed = true }) {
     const N = this.N;
     const rows = closed ? N + 1 : N;
     const positions = new Float32Array(rows * 2 * 3);
@@ -255,10 +247,8 @@ export class Track {
       const idx = i % N;
       const s = this.samples[idx];
       const v = (i / N) * vTiles;
-      const extra = followSplit ? this._splitExtraAt(idx) : 0;
       for (let k = 0; k < 2; k++) {
-        const baseLat = k === 0 ? latA : latB;
-        const lat = baseLat + (baseLat >= 0 ? extra : -extra);
+        const lat = k === 0 ? latA : latB;
         const h = k === 0 ? yA : yB;
         const o = (i * 2 + k) * 3;
         positions[o] = s.p.x + s.l.x * lat;
@@ -291,18 +281,17 @@ export class Track {
     const grad = toonGradient();
 
     const asphalt = asphaltTexture();
-    asphalt.repeat.set(3, 120);
+    asphalt.repeat.set(4, 170);
     const roadMat = new THREE.MeshToonMaterial({
       map: asphalt,
       color: 0xffffff,
       gradientMap: grad,
     });
-    const roadGeo = this._ribbon({ latA: half, latB: -half, yA: 0.02, yB: 0.02, vTiles: 1, followSplit: true });
+    const roadGeo = this._ribbon({ latA: half, latB: -half, yA: 0.02, yB: 0.02, vTiles: 1 });
     const road = new THREE.Mesh(roadGeo, roadMat);
     road.receiveShadow = true;
     road.name = 'roadSurface';
     this.group.add(road);
-
     // 어깨(도로 바깥쪽 밝은 잔디/흙 경계)
     const shoulderMat = new THREE.MeshToonMaterial({
       color: 0x6dd45a,
@@ -314,7 +303,6 @@ export class Track {
         latB: sign * (half + CONFIG.curbWidth + 0.5),
         yA: -0.03,
         yB: -0.03,
-        followSplit: true,
       });
       const m = new THREE.Mesh(g, shoulderMat);
       m.receiveShadow = true;
@@ -329,7 +317,6 @@ export class Track {
         latB: sign * half,
         yA: 0.02,
         yB: -0.5,
-        followSplit: true,
       });
       this.group.add(new THREE.Mesh(g, edgeMat));
     }
@@ -339,7 +326,7 @@ export class Track {
   _buildCurbsAndGlow() {
     const half = this.halfWidth;
     const curb = curbTexture();
-    curb.repeat.set(1, 420);
+    curb.repeat.set(1, 500);
     const curbMat = new THREE.MeshToonMaterial({
       map: curb,
       gradientMap: toonGradient(),
@@ -351,7 +338,6 @@ export class Track {
         latB: sign * (half + CONFIG.curbWidth),
         yA: 0.06,
         yB: 0.05,
-        followSplit: true,
       });
       const m = new THREE.Mesh(g, curbMat);
       m.receiveShadow = true;
@@ -371,7 +357,10 @@ export class Track {
       toneMapped: false,
     });
 
-    const offsets = [-half / 2, 0, half / 2];
+    // 차선 점선 (5차선 = 구분선 4줄)
+    const offsets = [];
+    const lanes = Math.max(2, CONFIG.lanes || 5);
+    for (let i = 1; i < lanes; i++) offsets.push(-half + (i * CONFIG.roadWidth) / lanes);
     const spacingSamples = Math.round(13 / this.step);
     const perLane = Math.floor(this.N / spacingSamples);
     const total = perLane * offsets.length;
@@ -403,7 +392,6 @@ export class Track {
         latB: sign * (half - 0.38),
         yA: 0.04,
         yB: 0.04,
-        followSplit: true,
       });
       this.group.add(new THREE.Mesh(g, lineMat));
     }
@@ -422,7 +410,8 @@ export class Track {
 
   // ── 카트 스타일 담장(펜스) — 갈림길 구간에서는 바깥으로 부드럽게 확장 ──
   _railOffsetAt(i, sign) {
-    return sign * (CONFIG.railOffset + this._splitExtraAt(i));
+    void i;
+    return sign * CONFIG.railOffset;
   }
 
   _railRibbon({ sign, latShift = 0, yA = 0, yB = 0 }) {
@@ -462,8 +451,8 @@ export class Track {
 
   _buildRails() {
     const grad = toonGradient();
-    const fenceMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad });
-    const stripeMat = new THREE.MeshToonMaterial({ color: 0xffc947, gradientMap: grad });
+    const fenceMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad, side: THREE.DoubleSide });
+    const stripeMat = new THREE.MeshToonMaterial({ color: 0xffc947, gradientMap: grad, side: THREE.DoubleSide });
     const postGeo = new THREE.CylinderGeometry(0.24, 0.26, 1.45, 10);
     const postMat = new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: grad });
 
@@ -639,92 +628,18 @@ export class Track {
     });
   }
 
-  // ── 갈림길(분기로) 중앙 꽃밭 분리대 + 입구 분기 표지판 ──────────
-  _buildSplitZones() {
-    const grad = toonGradient();
-    const islandMat = new THREE.MeshToonMaterial({ color: 0x6dd45a, gradientMap: grad });
-    const curbMat = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: grad });
-    const postMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad });
-    const boostSignMat = new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: grad });
-    const itemSignMat = new THREE.MeshToonMaterial({ color: 0xf472b6, gradientMap: grad });
-
-    for (const z of SPLIT_ZONES) {
-      const startIdx = Math.floor(z.start * this.N);
-      const endIdx = Math.floor(z.end * this.N);
-      const count = endIdx - startIdx + 1;
-      if (count < 4) continue;
-
-      const buildSlice = (latA, latB, yA, yB) => {
-        const positions = new Float32Array(count * 2 * 3);
-        const uvs = new Float32Array(count * 2 * 2);
-        const indices = [];
-        for (let k = 0; k < count; k++) {
-          const s = this.samples[(startIdx + k) % this.N];
-          const tNorm = k / (count - 1);
-          const taper = Math.sin(tNorm * Math.PI);
-          const aLat = typeof latA === 'function' ? latA(taper) : latA;
-          const bLat = typeof latB === 'function' ? latB(taper) : latB;
-          for (let side = 0; side < 2; side++) {
-            const lat = side === 0 ? aLat : bLat;
-            const h = side === 0 ? yA : yB;
-            const o = (k * 2 + side) * 3;
-            positions[o] = s.p.x + s.l.x * lat;
-            positions[o + 1] = s.p.y + h;
-            positions[o + 2] = s.p.z + s.l.z * lat;
-            const uo = (k * 2 + side) * 2;
-            uvs[uo] = side;
-            uvs[uo + 1] = tNorm * 10;
-          }
-          if (k < count - 1) {
-            const a = k * 2, b = k * 2 + 1, c = (k + 1) * 2, d = (k + 1) * 2 + 1;
-            indices.push(a, b, c, b, d, c);
-          }
-        }
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-        geo.setIndex(indices);
-        geo.computeVertexNormals();
-        return geo;
-      };
-
-      // 중앙 잔디 분리대 섬(최대 폭 ±3.8m) + 노란 경계석
-      const island = new THREE.Mesh(buildSlice((t) => 3.8 * t, (t) => -3.8 * t, 0.55, 0.55), islandMat);
-      island.receiveShadow = true;
-      this.group.add(island);
-      this.group.add(new THREE.Mesh(buildSlice((t) => 4.1 * t, (t) => 3.7 * t, 0.12, 0.58), curbMat));
-      this.group.add(new THREE.Mesh(buildSlice((t) => -3.7 * t, (t) => -4.1 * t, 0.58, 0.12), curbMat));
-
-      // 갈림길 입구 분기 안내 표지판
-      const midS = this.sampleAt(z.start + 0.015);
-      const signGroup = new THREE.Group();
-      signGroup.position.copy(midS.p);
-      signGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), midS.t);
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 3.8, 10), postMat);
-      pole.position.y = 1.9;
-      const leftBoard = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.9, 0.22), boostSignMat);
-      leftBoard.position.set(-1.1, 3.4, 0);
-      leftBoard.rotation.z = 0.08;
-      const rightBoard = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.9, 0.22), itemSignMat);
-      rightBoard.position.set(1.1, 3.4, 0);
-      rightBoard.rotation.z = -0.08;
-      signGroup.add(pole, leftBoard, rightBoard);
-      this.group.add(signGroup);
-    }
-  }
-
   // ── 도로 위 가속(부스트) 발판 (진행 방향 ∧ 쉐브론) ────────────
   _buildBoostPads() {
     this.boostPads = [];
     const padSpots = [
-      { u: 0.08, lat: 4.0 },
-      { u: 0.19, lat: -4.2 },
-      { u: 0.255, lat: -8.2 }, // 갈림길 1 왼쪽(부스트 길)
+      { u: 0.08, lat: 5.0 },
+      { u: 0.19, lat: -5.3 },
+      { u: 0.255, lat: -10.2 }, // 갈림길 1 왼쪽(부스트 길)
       { u: 0.36, lat: 0.0 },
-      { u: 0.44, lat: 4.5 },
+      { u: 0.44, lat: 5.6 },
       { u: 0.53, lat: 0.0 },
-      { u: 0.695, lat: -8.2 }, // 갈림길 2 왼쪽(부스트 길)
-      { u: 0.79, lat: 3.8 },
+      { u: 0.695, lat: -10.2 }, // 갈림길 2 왼쪽(부스트 길)
+      { u: 0.79, lat: 4.8 },
       { u: 0.91, lat: 0.0 },
     ];
     const grad = toonGradient();

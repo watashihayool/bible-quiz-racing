@@ -102,10 +102,34 @@ export class PodiumStage {
     this._confetti = [];
     this._haloStar = null;
     this._t = 0;
+    this._ownedTextures = [];
+  }
+
+  /** 이전 시상대의 지오메트리/재질/텍스처를 해제해 재경기 시 GPU 메모리 누적을 막는다 */
+  _clear() {
+    const seenGeo = new Set();
+    const seenMat = new Set();
+    this.group.traverse((o) => {
+      if (!o.isMesh && !o.isSprite) return;
+      const g = o.geometry;
+      if (g && !seenGeo.has(g)) {
+        seenGeo.add(g);
+        g.dispose?.();
+      }
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (!m || seenMat.has(m)) continue;
+        seenMat.add(m);
+        m.dispose?.();
+      }
+    });
+    for (const t of this._ownedTextures) t.dispose?.();
+    this._ownedTextures.length = 0;
+    while (this.group.children.length) this.group.remove(this.group.children[0]);
   }
 
   build(top3 = []) {
-    while (this.group.children.length) this.group.remove(this.group.children[0]);
+    this._clear();
     this._animators = [];
     this._confetti = [];
     this._haloStar = null;
@@ -206,9 +230,11 @@ export class PodiumStage {
     topBeam.position.set(0, 7.6, -3.7);
     this.group.add(topBeam);
 
+    const bannerTex = makeBannerTexture();
+    this._ownedTextures.push(bannerTex);
     const banner = new THREE.Mesh(
       new THREE.PlaneGeometry(11.4, 2.45),
-      new THREE.MeshBasicMaterial({ map: makeBannerTexture() })
+      new THREE.MeshBasicMaterial({ map: bannerTex })
     );
     banner.position.set(0, 7.6, -3.2);
     this.group.add(banner);
@@ -268,6 +294,7 @@ export class PodiumStage {
 
       // 앞면 이름표 (받침대 앞면보다 앞에 배치해 1·2·3등 이름 모두 100% 선명하게 노출)
       const frontTex = makeBadgeTexture(s.label, entry?.name || `${s.rank}위`, s.bg);
+      this._ownedTextures.push(frontTex);
       const yMin = 0.48;
       const yMax = s.h - 0.16;
       const signH = Math.min(1.45, Math.max(0.68, (yMax - yMin) * 0.92));
@@ -333,15 +360,12 @@ export class PodiumStage {
       }
     }
 
-    // 4) 반짝이는 3D 콘페티(색종이 가루) 파티클 80개
+    // 4) 반짝이는 3D 콘페티(색종이 가루) 파티클 — 재질 6개 공유로 draw call 대폭 절감
     const confColors = [0xfacc15, 0x38bdf8, 0xf472b6, 0x4ade80, 0xa78bfa, 0xfb923c];
     const confGeo = new THREE.PlaneGeometry(0.24, 0.14);
-    for (let i = 0; i < 80; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: confColors[i % confColors.length],
-        side: THREE.DoubleSide,
-      });
-      const m = new THREE.Mesh(confGeo, mat);
+    const confMats = confColors.map((color) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+    for (let i = 0; i < 60; i++) {
+      const m = new THREE.Mesh(confGeo, confMats[i % confMats.length]);
       const x = (Math.random() - 0.5) * 18;
       const y = 1.0 + Math.random() * 10.5;
       const z = (Math.random() - 0.5) * 9;

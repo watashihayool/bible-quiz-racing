@@ -105,6 +105,10 @@ export class Effects {
     this.flashTime = 0;
 
     this._tmpColor = new THREE.Color();
+    this._tmpPos = new THREE.Vector3();
+    this._tmpVel = new THREE.Vector3();
+    this._tmpDir = new THREE.Vector3();
+    this._aliveCount = 0;
   }
 
   _spawn(pos, vel, life, size, color, { gravity = 0, drag = 0.98, grow = 0 } = {}) {
@@ -124,12 +128,14 @@ export class Effects {
 
   /** 부스트 꼬리 — 매 프레임 조금씩 */
   boostTrail(position, forward, color = 0x5ce9ff) {
+    const pos = this._tmpPos;
+    const vel = this._tmpVel;
     for (let i = 0; i < 3; i++) {
-      const pos = position.clone().addScaledVector(forward, -2.1);
+      pos.copy(position).addScaledVector(forward, -2.1);
       pos.x += (Math.random() - 0.5) * 0.7;
       pos.y += 0.25 + Math.random() * 0.2;
       pos.z += (Math.random() - 0.5) * 0.7;
-      const vel = forward.clone().multiplyScalar(-8 - Math.random() * 5);
+      vel.copy(forward).multiplyScalar(-8 - Math.random() * 5);
       vel.x += (Math.random() - 0.5) * 1.2;
       vel.y += (Math.random() - 0.5) * 0.6;
       this._spawn(pos, vel, 0.35 + Math.random() * 0.3, 0.55, i === 0 ? 0xffd08a : color, { drag: 0.94, grow: 1.2 });
@@ -139,30 +145,26 @@ export class Effects {
   /** 오프로드 먼지 */
   dust(position, forward) {
     if (Math.random() > 0.55) return;
-    const pos = position.clone();
+    const pos = this._tmpPos.copy(position);
     pos.y += 0.15;
-    const vel = new THREE.Vector3((Math.random() - 0.5) * 2, 0.8 + Math.random(), (Math.random() - 0.5) * 2)
+    this._tmpVel.set((Math.random() - 0.5) * 2, 0.8 + Math.random(), (Math.random() - 0.5) * 2)
       .addScaledVector(forward, -3);
-    this._spawn(pos, vel, 0.9, 0.9, 0x8a93a8, { gravity: -0.6, drag: 0.96, grow: 2.2 });
+    this._spawn(pos, this._tmpVel, 0.9, 0.9, 0x8a93a8, { gravity: -0.6, drag: 0.96, grow: 2.2 });
   }
 
   /** 자동차 폭발 */
   explosion(position) {
-    const base = position.clone();
+    const base = this._tmpPos.copy(position);
     base.y += 0.8;
     const palette = [0xffd08a, 0xff8a33, 0xff3b2f, 0x66e8ff, 0xffffff];
     for (let i = 0; i < 130; i++) {
-      const dir = new THREE.Vector3(
-        Math.random() - 0.5,
-        Math.random() * 0.95,
-        Math.random() - 0.5
-      ).normalize();
+      const dir = this._tmpDir.set(Math.random() - 0.5, Math.random() * 0.95, Math.random() - 0.5).normalize();
       const speed = 4 + Math.random() * 16;
-      const vel = dir.multiplyScalar(speed);
-      vel.y += 3 + Math.random() * 6;
+      this._tmpVel.copy(dir).multiplyScalar(speed);
+      this._tmpVel.y += 3 + Math.random() * 6;
       this._spawn(
         base,
-        vel,
+        this._tmpVel,
         0.7 + Math.random() * 0.9,
         0.8 + Math.random() * 1.6,
         palette[(Math.random() * palette.length) | 0],
@@ -171,10 +173,11 @@ export class Effects {
     }
     // 연기
     for (let i = 0; i < 26; i++) {
-      const dir = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.4, Math.random() - 0.5).normalize();
+      this._tmpDir.set(Math.random() - 0.5, Math.random() * 0.4, Math.random() - 0.5).normalize();
+      this._tmpVel.copy(this._tmpDir).multiplyScalar(2 + Math.random() * 4);
       this._spawn(
         base,
-        dir.multiplyScalar(2 + Math.random() * 4),
+        this._tmpVel,
         1.6 + Math.random(),
         1.8 + Math.random() * 2,
         0x4c5266,
@@ -197,11 +200,14 @@ export class Effects {
 
   /** 아이템 획득 반짝임 */
   pickup(position, color) {
+    const pos = this._tmpPos.copy(position);
+    pos.y += 1.1;
     for (let i = 0; i < 26; i++) {
-      const dir = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.2, Math.random() - 0.5).normalize();
+      this._tmpDir.set(Math.random() - 0.5, Math.random() - 0.2, Math.random() - 0.5).normalize();
+      this._tmpVel.copy(this._tmpDir).multiplyScalar(3 + Math.random() * 6);
       this._spawn(
-        position.clone().setY(position.y + 1.1),
-        dir.multiplyScalar(3 + Math.random() * 6),
+        pos,
+        this._tmpVel,
         0.5 + Math.random() * 0.4,
         0.7,
         color,
@@ -211,12 +217,15 @@ export class Effects {
   }
 
   update(dt) {
+    let alive = 0;
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const p = this.particles[i];
       const i3 = i * 3;
       if (!p.alive) {
-        this.alphas[i] = 0;
-        this.sizes[i] = 0;
+        if (this._aliveCount > 0 && this.alphas[i] !== 0) {
+          this.alphas[i] = 0;
+          this.sizes[i] = 0;
+        }
         continue;
       }
       p.life -= dt;
@@ -226,6 +235,7 @@ export class Effects {
         this.sizes[i] = 0;
         continue;
       }
+      alive++;
       p.vel.y += p.gravity * dt;
       p.vel.multiplyScalar(Math.pow(p.drag, dt * 60));
       p.pos.addScaledVector(p.vel, dt);
@@ -241,10 +251,15 @@ export class Effects {
       this.sizes[i] = p.size;
       this.alphas[i] = Math.min(1, t * 1.6) * 0.85;
     }
-    this.points.geometry.attributes.position.needsUpdate = true;
-    this.points.geometry.attributes.pcolor.needsUpdate = true;
-    this.points.geometry.attributes.size.needsUpdate = true;
-    this.points.geometry.attributes.alpha.needsUpdate = true;
+
+    // 살아있는 파티클이 없으면 GPU 업로드를 건너뛴다
+    if (alive > 0 || this._aliveCount > 0) {
+      this.points.geometry.attributes.position.needsUpdate = true;
+      this.points.geometry.attributes.pcolor.needsUpdate = true;
+      this.points.geometry.attributes.size.needsUpdate = true;
+      this.points.geometry.attributes.alpha.needsUpdate = true;
+    }
+    this._aliveCount = alive;
 
     for (const r of this.rings) {
       if (!r.active) continue;

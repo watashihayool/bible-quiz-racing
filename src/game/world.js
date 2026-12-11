@@ -90,8 +90,20 @@ export class World {
   }
 
   _buildHills() {
-    const hillGeo = new THREE.SphereGeometry(1, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    const hillGeo = new THREE.SphereGeometry(1, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52);
     const hillColors = [0x6fd45b, 0x8be874, 0x62c750];
+
+    // 색상별 InstancedMesh (3 draw call)
+    const insts = hillColors.map((color) => {
+      const mat = new THREE.MeshToonMaterial({ color, gradientMap: this.grad });
+      const inst = new THREE.InstancedMesh(hillGeo, mat, 14);
+      inst.frustumCulled = false;
+      inst.receiveShadow = false;
+      this.group.add(inst);
+      return inst;
+    });
+    const counts = [0, 0, 0];
+    const dummy = new THREE.Object3D();
 
     let placed = 0;
     let guard = 0;
@@ -106,16 +118,20 @@ export class World {
       const z = s.p.z + s.l.z * side * dist;
       if (this.distToTrack(x, z) < r + 24) continue;
 
-      const hill = new THREE.Mesh(
-        hillGeo,
-        new THREE.MeshToonMaterial({ color: hillColors[placed % hillColors.length], gradientMap: this.grad })
-      );
-      hill.position.set(x, GROUND_Y - 1, z);
-      hill.scale.set(r, 8 + Math.random() * 16, r * (0.8 + Math.random() * 0.4));
-      hill.receiveShadow = true;
-      this.group.add(hill);
+      const ci = placed % 3;
+      const inst = insts[ci];
+      if (counts[ci] >= 14) { placed++; continue; }
+      dummy.position.set(x, GROUND_Y - 1, z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(r, 8 + Math.random() * 16, r * (0.8 + Math.random() * 0.4));
+      dummy.updateMatrix();
+      inst.setMatrixAt(counts[ci]++, dummy.matrix);
       placed++;
     }
+    insts.forEach((inst, i) => {
+      inst.count = counts[i];
+      inst.instanceMatrix.needsUpdate = true;
+    });
   }
 
   /** 아기자기한 동네 교회당(하얀 벽 + 파스텔 지붕 + 종탑 + 금색 십자가) */
@@ -227,21 +243,49 @@ export class World {
     this.group.add(landmark);
   }
 
-  /** 몽글몽글한 귀여운 툰 나무 & 꽃 */
+  /** 몽글몽글한 귀여운 툰 나무 & 꽃 — InstancedMesh 로 draw call 수백 개 → 9개 */
   _buildTrees() {
-    const trunkGeo = new THREE.CylinderGeometry(0.42, 0.62, 3.2, 8);
+    const trunkGeo = new THREE.CylinderGeometry(0.42, 0.62, 3.2, 7);
     const trunkMat = new THREE.MeshToonMaterial({ color: 0x9c6644, gradientMap: this.grad });
-    const leafGeo = new THREE.SphereGeometry(1, 12, 10);
+    const leafGeo = new THREE.SphereGeometry(1, 10, 8);
     const leafPalette = [0x4ade80, 0x86efac, 0xf9a8d4, 0x34d399];
-    const leafMats = leafPalette.map((c) => new THREE.MeshToonMaterial({ color: c, gradientMap: this.grad }));
 
-    const flowerGeo = new THREE.SphereGeometry(0.45, 8, 6);
+    const MAX_TREES = 130;
+    const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, MAX_TREES);
+    trunkInst.frustumCulled = false;
+    this.group.add(trunkInst);
+
+    // 색상별 잎 4개 InstancedMesh (나무당 잎 3개)
+    const leafInsts = leafPalette.map((c) => {
+      const mat = new THREE.MeshToonMaterial({ color: c, gradientMap: this.grad });
+      const inst = new THREE.InstancedMesh(leafGeo, mat, MAX_TREES);
+      inst.frustumCulled = false;
+      this.group.add(inst);
+      return inst;
+    });
+    const leafCounts = [0, 0, 0, 0];
+
+    const flowerGeo = new THREE.SphereGeometry(0.45, 7, 5);
     const flowerColors = [0xfef08a, 0xf9a8d4, 0xffffff, 0x93c5fd];
-    const flowerMats = flowerColors.map((c) => new THREE.MeshToonMaterial({ color: c, gradientMap: this.grad }));
+    const flowerInsts = flowerColors.map((c) => {
+      const mat = new THREE.MeshToonMaterial({ color: c, gradientMap: this.grad });
+      const inst = new THREE.InstancedMesh(flowerGeo, mat, 66);
+      inst.frustumCulled = false;
+      this.group.add(inst);
+      return inst;
+    });
+    const flowerCounts = [0, 0, 0, 0];
+
+    const dummy = new THREE.Object3D();
+    const leafOffsets = [
+      { x: 0, y: 4.2, z: 0, sx: 2.3, sy: 2.0, sz: 2.3 },
+      { x: 1.1, y: 3.6, z: 0.6, sx: 1.6, sy: 1.5, sz: 1.6 },
+      { x: -1.1, y: 3.7, z: -0.5, sx: 1.5, sy: 1.4, sz: 1.5 },
+    ];
 
     let placed = 0;
     let guard = 0;
-    while (placed < 130 && guard < 1800) {
+    while (placed < MAX_TREES && guard < 1800) {
       guard++;
       const u = Math.random();
       const s = this.track.sampleAt(u);
@@ -251,48 +295,68 @@ export class World {
       const z = s.p.z + s.l.z * side * dist + (Math.random() - 0.5) * 20;
       if (this.distToTrack(x, z) < 19) continue;
 
-      const tree = new THREE.Group();
       const sc = 0.85 + Math.random() * 0.9;
-      tree.position.set(x, GROUND_Y, z);
-      tree.scale.setScalar(sc);
+      const rotY = Math.random() * Math.PI * 2;
 
-      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-      trunk.position.y = 1.6;
-      trunk.castShadow = true;
-      tree.add(trunk);
+      dummy.position.set(x, GROUND_Y, z);
+      dummy.rotation.set(0, rotY, 0);
+      dummy.scale.setScalar(sc);
+      dummy.updateMatrix();
+      trunkInst.setMatrixAt(placed, dummy.matrix);
 
-      const lmat = leafMats[placed % leafMats.length];
-      const c1 = new THREE.Mesh(leafGeo, lmat);
-      c1.scale.set(2.3, 2.0, 2.3);
-      c1.position.y = 4.2;
-      c1.castShadow = true;
-      const c2 = new THREE.Mesh(leafGeo, lmat);
-      c2.scale.set(1.6, 1.5, 1.6);
-      c2.position.set(1.1, 3.6, 0.6);
-      const c3 = new THREE.Mesh(leafGeo, lmat);
-      c3.scale.set(1.5, 1.4, 1.5);
-      c3.position.set(-1.1, 3.7, -0.5);
-      tree.add(c1, c2, c3);
-
-      this.group.add(tree);
+      const li = placed % 4;
+      const leafInst = leafInsts[li];
+      const cos = Math.cos(rotY);
+      const sin = Math.sin(rotY);
+      for (const off of leafOffsets) {
+        if (leafCounts[li] >= MAX_TREES) break;
+        dummy.position.set(x + (off.x * cos + off.z * sin) * sc, GROUND_Y + off.y * sc, z + (-off.x * sin + off.z * cos) * sc);
+        dummy.rotation.set(0, rotY, 0);
+        dummy.scale.set(off.sx * sc, off.sy * sc, off.sz * sc);
+        dummy.updateMatrix();
+        leafInst.setMatrixAt(leafCounts[li]++, dummy.matrix);
+      }
 
       // 나무 옆에 작은 꽃 몇 송이
       if (placed % 2 === 0) {
-        const fm = flowerMats[placed % flowerMats.length];
-        const fl = new THREE.Mesh(flowerGeo, fm);
-        fl.position.set(x + (Math.random() - 0.5) * 4, GROUND_Y + 0.3, z + (Math.random() - 0.5) * 4);
-        this.group.add(fl);
+        const fi = placed % 4;
+        if (flowerCounts[fi] < 66) {
+          dummy.position.set(x + (Math.random() - 0.5) * 4, GROUND_Y + 0.3, z + (Math.random() - 0.5) * 4);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.setScalar(1);
+          dummy.updateMatrix();
+          flowerInsts[fi].setMatrixAt(flowerCounts[fi]++, dummy.matrix);
+        }
       }
       placed++;
     }
+
+    trunkInst.count = placed;
+    trunkInst.instanceMatrix.needsUpdate = true;
+    leafInsts.forEach((inst, i) => {
+      inst.count = leafCounts[i];
+      inst.instanceMatrix.needsUpdate = true;
+    });
+    flowerInsts.forEach((inst, i) => {
+      inst.count = flowerCounts[i];
+      inst.instanceMatrix.needsUpdate = true;
+    });
   }
 
-  /** 초원 위 귀여운 양떼(선한 목자 느낌) */
+  /** 초원 위 귀여운 양떼(선한 목자 느낌) — InstancedMesh 2개 */
   _buildSheep() {
     const woolMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: this.grad });
     const faceMat = new THREE.MeshToonMaterial({ color: 0x334155, gradientMap: this.grad });
-    const puffGeo = new THREE.SphereGeometry(0.9, 10, 8);
-    const headGeo = new THREE.SphereGeometry(0.5, 10, 8);
+    const puffGeo = new THREE.SphereGeometry(0.9, 8, 6);
+    const headGeo = new THREE.SphereGeometry(0.5, 8, 6);
+    const MAX_SHEEP = 24;
+    const bodyInst = new THREE.InstancedMesh(puffGeo, woolMat, MAX_SHEEP);
+    const headInst = new THREE.InstancedMesh(headGeo, faceMat, MAX_SHEEP);
+    bodyInst.frustumCulled = false;
+    headInst.frustumCulled = false;
+    this.group.add(bodyInst, headInst);
+    const dummy = new THREE.Object3D();
+    let n = 0;
 
     const flockSpots = [0.12, 0.27, 0.52, 0.64, 0.81];
     flockSpots.forEach((u, idx) => {
@@ -302,22 +366,34 @@ export class World {
       const bz = s.p.z + s.l.z * side * 24;
 
       for (let k = 0; k < 4; k++) {
+        if (n >= MAX_SHEEP) return;
         const sx = bx + (Math.random() - 0.5) * 10;
         const sz = bz + (Math.random() - 0.5) * 10;
         if (this.distToTrack(sx, sz) < 18) continue;
 
-        const sheep = new THREE.Group();
-        const body = new THREE.Mesh(puffGeo, woolMat);
-        body.scale.set(1.2, 0.95, 1.4);
-        body.position.y = 1.0;
-        const head = new THREE.Mesh(headGeo, faceMat);
-        head.position.set(0, 1.25, 1.05);
-        sheep.add(body, head);
-        sheep.position.set(sx, GROUND_Y, sz);
-        sheep.rotation.y = Math.random() * Math.PI * 2;
-        this.group.add(sheep);
+        const rotY = Math.random() * Math.PI * 2;
+        const cos = Math.cos(rotY);
+        const sin = Math.sin(rotY);
+
+        dummy.position.set(sx, GROUND_Y + 1.0, sz);
+        dummy.rotation.set(0, rotY, 0);
+        dummy.scale.set(1.2, 0.95, 1.4);
+        dummy.updateMatrix();
+        bodyInst.setMatrixAt(n, dummy.matrix);
+
+        dummy.position.set(sx + sin * 1.05, GROUND_Y + 1.25, sz + cos * 1.05);
+        dummy.rotation.set(0, rotY, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        headInst.setMatrixAt(n, dummy.matrix);
+        n++;
       }
     });
+
+    bodyInst.count = n;
+    headInst.count = n;
+    bodyInst.instanceMatrix.needsUpdate = true;
+    headInst.instanceMatrix.needsUpdate = true;
   }
 
   /** 하늘을 나는 하얀 비둘기 */

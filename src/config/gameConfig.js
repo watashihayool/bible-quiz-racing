@@ -6,13 +6,19 @@
 export const CONFIG = {
   // ── 경기 규칙 ─────────────────────────────────────────────
   laps: 3,
-  totalRacers: 4,            // 플레이어 1 + 연습 AI 3 (멀티플레이 전 임시)
-  maxRacersFuture: 20,       // 다음 단계 목표
+  totalRacers: 1,            // AI 없음 — 실제 참가자 수에 따라 동적으로 계산된다
+  maxRacers: 20,             // 멀티플레이 최대 인원
 
   // ── 트랙 ─────────────────────────────────────────────────
-  roadWidth: 22,             // 도로 폭(m)
-  curbWidth: 1.6,
-  railOffset: 12.6,
+  roadWidth: 27.5,           // 도로 폭(m) — 5차선 (차선당 5.5m)
+  lanes: 5,                  // 차선 점선 구분 수
+  curbWidth: 1.8,
+  railOffset: 15.55,         // roadWidth/2 + curbWidth
+  splitExtraMax: 8.1,        // 갈림길에서 도로가 바깥으로 넓어지는 최대 폭
+  islandHalfMax: 4.75,       // 갈림길 중앙 화단 분리대 최대 반폭
+  gridCols: 5,               // 시작 그리드 가로 정렬(5열 × 4줄 = 20대)
+  gridGap: 5.5,              // 시작 그리드 좌우 간격(m) — 5차선 레인 중앙
+  gridRow: 0.004,            // 시작 그리드 줄 간격(진행도) — 약 14m
   trackSamples: 1100,
 
   // ── 차량 물리 ────────────────────────────────────────────
@@ -50,12 +56,12 @@ export const CONFIG = {
   ],
 
   // ── 렌더링 ───────────────────────────────────────────────
-  shadowMapSize: 2048,
+  shadowMapSize: 1024,       // 그림자 해상도(모바일 부담 고려)
   bloomStrength: 0.14,
   bloomRadius: 0.35,
   bloomThreshold: 0.94,
   fogDensity: 0.00022,
-  maxPixelRatio: 1.75,
+  maxPixelRatio: 1.5,        // 기기 픽셀비 3배 폰에서도 1.5배까지만 렌더
 };
 
 export const PALETTE = {

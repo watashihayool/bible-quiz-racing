@@ -20,13 +20,15 @@ export class SceneRig {
       powerPreference: 'high-performance',
       stencil: false,
     });
-    this.renderer.setPixelRatio(low ? 0.7 : Math.min(window.devicePixelRatio || 1, CONFIG.maxPixelRatio));
+    this._maxPixelRatio = Math.min(window.devicePixelRatio || 1, CONFIG.maxPixelRatio);
+    this.renderer.setPixelRatio(low ? 0.7 : this._maxPixelRatio);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.18;
     this.renderer.shadowMap.enabled = !low;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.qualityStep = low ? 3 : 0;
 
     // ── 씬 (상쾌한 아침 하늘) ───────────────────────────────
     this.scene = new THREE.Scene();
@@ -122,28 +124,32 @@ export class SceneRig {
   }
 
   _buildFarHills() {
-    const group = new THREE.Group();
     const grad = toonGradient();
     const colors = [0x8ee27a, 0x76d668, 0xa2eb8d];
-    const geo = new THREE.SphereGeometry(1, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    const geo = new THREE.SphereGeometry(1, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    const perColor = 12;
+    const dummy = new THREE.Object3D();
 
-    for (let i = 0; i < 36; i++) {
-      const a = (i / 36) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
-      const r = 1080 + Math.random() * 280;
-      const w = 160 + Math.random() * 140;
-      const h = 70 + Math.random() * 110;
-      const mat = new THREE.MeshToonMaterial({
-        color: colors[i % colors.length],
-        gradientMap: grad,
-        fog: true,
-      });
-      const hill = new THREE.Mesh(geo, mat);
-      hill.position.set(Math.cos(a) * r, -10, Math.sin(a) * r);
-      hill.scale.set(w, h, w * (0.75 + Math.random() * 0.4));
-      hill.rotation.y = Math.random() * Math.PI;
-      group.add(hill);
-    }
-    this.scene.add(group);
+    // 색상별 InstancedMesh 3개(3 draw call)로 원경 언덕 36개를 처리
+    colors.forEach((color, ci) => {
+      const mat = new THREE.MeshToonMaterial({ color, gradientMap: grad, fog: true });
+      const inst = new THREE.InstancedMesh(geo, mat, perColor);
+      inst.frustumCulled = false;
+      for (let i = 0; i < perColor; i++) {
+        const idx = ci * perColor + i;
+        const a = (idx / 36) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
+        const r = 1080 + Math.random() * 280;
+        const w = 160 + Math.random() * 140;
+        const h = 70 + Math.random() * 110;
+        dummy.position.set(Math.cos(a) * r, -10, Math.sin(a) * r);
+        dummy.rotation.set(0, Math.random() * Math.PI, 0);
+        dummy.scale.set(w, h, w * (0.75 + Math.random() * 0.4));
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      this.scene.add(inst);
+    });
   }
 
   _buildClouds() {
@@ -152,44 +158,68 @@ export class SceneRig {
       gradientMap: toonGradient(),
       fog: false,
     });
-    const puffGeo = new THREE.SphereGeometry(1, 14, 12);
+    const puffGeo = new THREE.SphereGeometry(1, 12, 10);
 
-    for (let i = 0; i < 22; i++) {
-      const cloud = new THREE.Group();
-      const angle = (i / 22) * Math.PI * 2 + Math.random() * 0.2;
+    const specs = [];
+    let total = 0;
+    for (let i = 0; i < 20; i++) {
+      const angle = (i / 20) * Math.PI * 2 + Math.random() * 0.2;
       const dist = 360 + Math.random() * 680;
-      cloud.position.set(
-        Math.cos(angle) * dist,
-        115 + Math.random() * 130,
-        Math.sin(angle) * dist
-      );
+      const cx = Math.cos(angle) * dist;
+      const cy = 115 + Math.random() * 130;
+      const cz = Math.sin(angle) * dist;
+      const rotY = Math.random() * Math.PI * 2;
       const puffs = 4 + Math.floor(Math.random() * 3);
+      const items = [];
       for (let j = 0; j < puffs; j++) {
-        const m = new THREE.Mesh(puffGeo, cloudMat);
         const r = 14 + Math.random() * 14;
-        m.scale.set(r * 1.25, r * 0.85, r);
-        m.position.set((j - puffs / 2) * 16 + (Math.random() - 0.5) * 6, (Math.random() - 0.3) * 6, (Math.random() - 0.5) * 10);
-        cloud.add(m);
+        items.push({
+          ox: (j - puffs / 2) * 16 + (Math.random() - 0.5) * 6,
+          oy: (Math.random() - 0.3) * 6,
+          oz: (Math.random() - 0.5) * 10,
+          sx: r * 1.25,
+          sy: r * 0.85,
+          sz: r,
+        });
       }
-      cloud.rotation.y = Math.random() * Math.PI * 2;
-      this.scene.add(cloud);
+      specs.push({ cx, cy, cz, rotY, items });
+      total += items.length;
     }
+
+    const inst = new THREE.InstancedMesh(puffGeo, cloudMat, total);
+    inst.frustumCulled = false;
+    const dummy = new THREE.Object3D();
+    let n = 0;
+    for (const s of specs) {
+      const cos = Math.cos(s.rotY);
+      const sin = Math.sin(s.rotY);
+      for (const it of s.items) {
+        dummy.position.set(s.cx + it.ox * cos + it.oz * sin, s.cy + it.oy, s.cz - it.ox * sin + it.oz * cos);
+        dummy.rotation.set(0, s.rotY, 0);
+        dummy.scale.set(it.sx, it.sy, it.sz);
+        dummy.updateMatrix();
+        inst.setMatrixAt(n++, dummy.matrix);
+      }
+    }
+    inst.count = n;
+    inst.instanceMatrix.needsUpdate = true;
+    this.scene.add(inst);
   }
 
   _buildLights() {
     // 따뜻한 아침 태양광(그림자 방향)
     this.moonLight = new THREE.DirectionalLight(0xfff3d4, 2.25);
     this.moonLight.position.set(95, 130, -85);
-    this.moonLight.castShadow = true;
+    this.moonLight.castShadow = !this.lowQuality;
     this.moonLight.shadow.mapSize.set(CONFIG.shadowMapSize, CONFIG.shadowMapSize);
-    const cam = 72;
+    const cam = 52;
     this.moonLight.shadow.camera.left = -cam;
     this.moonLight.shadow.camera.right = cam;
     this.moonLight.shadow.camera.top = cam;
     this.moonLight.shadow.camera.bottom = -cam;
     this.moonLight.shadow.camera.near = 1;
-    this.moonLight.shadow.camera.far = 420;
-    this.moonLight.shadow.bias = 0;
+    this.moonLight.shadow.camera.far = 320;
+    this.moonLight.shadow.bias = -0.0005;
     this.moonLight.shadow.normalBias = 0.06;
     this.moonLight.shadow.camera.updateProjectionMatrix();
     this.scene.add(this.moonLight);
@@ -217,7 +247,8 @@ export class SceneRig {
     this.composer.addPass(this.renderPass);
 
     this.bloom = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      // 블룸은 반해상도로 계산 (화면 전체 픽셀 수 1/4 — 육안 차이 거의 없음)
+      new THREE.Vector2(Math.max(1, Math.round(window.innerWidth / 2)), Math.max(1, Math.round(window.innerHeight / 2))),
       CONFIG.bloomStrength,
       CONFIG.bloomRadius,
       CONFIG.bloomThreshold
@@ -240,19 +271,36 @@ export class SceneRig {
     const h = window.innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, CONFIG.maxPixelRatio));
+    const pr = this.qualityStep >= 1 ? 1 : this._maxPixelRatio;
+    this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h);
-    this.composer?.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer?.setPixelRatio(pr);
     this.composer?.setSize(w, h);
   }
 
-  /** 성능이 부족할 때 해상도만 낮춘다(50fps 미만 지속 시 1회) */
+  /** 남은 품질 단계가 있는지 */
+  hasMoreQualitySteps() {
+    return this.qualityStep < 3;
+  }
+
+  /**
+   * 성능이 부족할 때 단계적으로 품질을 낮춘다.
+   * 1단계: 해상도 상한 → 1.0 / 2단계: 실시간 그림자 끔 / 3단계: 블룸(후처리) 끔
+   */
   lowerQuality() {
-    const pr = this.renderer.getPixelRatio();
-    if (pr <= 1) return false;
-    this.renderer.setPixelRatio(1);
-    this.composer?.setPixelRatio(1);
-    this.composer?.setSize(window.innerWidth, window.innerHeight);
+    if (this.qualityStep >= 3) return false;
+    this.qualityStep += 1;
+    if (this.qualityStep === 1) {
+      this.renderer.setPixelRatio(1);
+      this.composer?.setPixelRatio(1);
+      this.composer?.setSize(window.innerWidth, window.innerHeight);
+    } else if (this.qualityStep === 2) {
+      this.renderer.shadowMap.enabled = false;
+      if (this.moonLight) this.moonLight.castShadow = false;
+    } else if (this.qualityStep === 3) {
+      this.composer = null;
+      this.lowQuality = true;
+    }
     return true;
   }
 

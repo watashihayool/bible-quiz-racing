@@ -799,6 +799,18 @@ body.is-touch .touch-controls {
   display: block;
   pointer-events: none;
 }
+.custom-thumb-card .thumb-loading {
+  width: 100%;
+  height: 54px;
+  border-radius: 10px;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05));
+  background-size: 200% 100%;
+  animation: thumb-shimmer 1.4s linear infinite;
+}
+@keyframes thumb-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -100% 0; }
+}
 .custom-thumb-card span {
   line-height: 1.15;
   text-align: center;

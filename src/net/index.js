@@ -152,6 +152,12 @@ export class RoomClient {
 
       // 계정 이름으로만 플레이 가능
       const safeNick = String(this.user.displayName || '레이서').trim().slice(0, 16) || '레이서';
+      // 참가 시점의 기본 그리드 위치 (경기 시작 시 방장이 섞은 gridOrder 로 다시 배정된다)
+      const cols = 5;
+      const col = slot % cols;
+      const row = Math.floor(slot / cols);
+      const gridLateral = (col - (cols - 1) / 2) * 5.5;
+      const gridProgress = 0.986 - row * 0.004;
       const playerRef = ref(db, `rooms/${code}/players/${this.user.uid}`);
       await set(playerRef, {
         nickname: safeNick,
@@ -162,8 +168,9 @@ export class RoomClient {
         accessory,
         color,
         lap: 0,
-        progress: 0.986,
-        lateral: (slot % 4 - 1.5) * 3.0,
+        progress: gridProgress,
+        dist: Math.round((gridProgress - 1) * 1000) / 1000,
+        lateral: gridLateral,
         speed: 0,
         yaw: Math.PI / 2,
         updatedAt: Date.now(),
@@ -239,7 +246,17 @@ export class RoomClient {
     const { db } = getFirebase();
     const metaRef = ref(db, `rooms/${this.roomCode}/meta`);
     if (type === 'start') {
-      await update(metaRef, { state: 'racing', startedAt: Date.now() });
+      // 참가 순서를 무작위로 섞어 5×4 출발 그리드(1~20번)를 정해 모든 클라이언트가 같은 위치에서 출발
+      const playersSnap = await get(ref(db, `rooms/${this.roomCode}/players`));
+      const players = playersSnap.val() || {};
+      const uids = Object.keys(players).sort((a, b) => (players[a].slot ?? 0) - (players[b].slot ?? 0));
+      for (let i = uids.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [uids[i], uids[j]] = [uids[j], uids[i]];
+      }
+      const gridOrder = {};
+      uids.forEach((uid, idx) => { gridOrder[uid] = idx; });
+      await update(metaRef, { gridOrder, state: 'racing', startedAt: Date.now() });
     } else if (type === 'pause') {
       await update(metaRef, { state: 'paused' });
     } else if (type === 'resume') {
@@ -251,7 +268,7 @@ export class RoomClient {
     }
   }
 
-  async sendState({ lap, progress, lateral, speed, yaw, finishedAt }) {
+  async sendState({ lap, progress, dist, lateral, speed, yaw, finishedAt }) {
     if (!this.roomCode || !this.user || this.isHost) return;
     const { db } = getFirebase();
     const payload = {
@@ -259,9 +276,11 @@ export class RoomClient {
       progress: Math.max(0, Math.min(0.9999, progress)),
       lateral: Math.max(-75, Math.min(75, lateral)),
       speed: Math.max(0, Math.min(89, speed)),
-      yaw: Math.max(-3.14, Math.min(3.14, yaw)),
+      yaw: Math.max(-3.15, Math.min(3.15, yaw)),
       updatedAt: Date.now(),
     };
+    // 진행 거리(완료 바퀴 + 진행도) — 출발 직후 음수(-0.014)도 허용해 순위를 정확히 맞춘다
+    if (Number.isFinite(dist)) payload.dist = Math.round(Math.max(-1, Math.min(10.5, dist)) * 1000) / 1000;
     if (typeof finishedAt === 'number') payload.finishedAt = finishedAt;
     await update(ref(db, `rooms/${this.roomCode}/players/${this.user.uid}`), payload);
   }
