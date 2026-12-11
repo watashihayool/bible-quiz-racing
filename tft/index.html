@@ -1815,6 +1815,7 @@ function advanceRound(delay) {
   S.advanceTimer = setTimeout(function () {
     S.advanceTimer = null;
     if (!S || S.phase === 'over') return;
+    if (S.loot && S.loot.length) collectAllLoot();
     var n = nextRoundOf(S.round);
     startRoundAt(n.stage, n.num, null);
     if (Room.mode === 'online' && Room.isHost) {
@@ -2022,8 +2023,8 @@ function autoPickCarousel() {
 function finishCarousel(timeout) {
   var cr = S && S.carousel;
   if (!cr) return;
-  S.carousel = null;
   if (timeout && cr.order[cr.turn] === S.me) autoPickCarousel();
+  S.carousel = null;
   setPhase('wait', 1.2);
   refreshAll();
   renderCarousel();
@@ -2060,7 +2061,7 @@ function spawnLoot(win) {
       content: orbContent(kind, S.round.stage), taken: false, born: Date.now()
     });
   }
-  S.lootEnd = Date.now() + 14000;
+  S.lootEnd = Date.now() + 9500;
   renderLoot();
 }
 
@@ -2348,6 +2349,7 @@ function applyCombatResult() {
     }
     if (u.team === 'ally') S.stats.totalDamage += Math.round(u.dmgDealt);
   });
+  if (S.mp) res.dmg = isPve ? (win ? 0 : dmgToLoser) : dmgToLoser;
   S.lastResult = res;
   return res;
 }
@@ -3952,7 +3954,7 @@ function onCombatEnd() {
   setTimeout(function () {
     if (!S) return;
     Room.reportResult(res);
-    if (S.phase !== 'over') S.phase = 'wait';
+    if (S.phase !== 'over') setPhase('wait', res && res.isPve && S.loot.length ? 6.4 : 2.4);
     UI.waiting = true;
     refreshAll();
     if (S.phase === 'over') { showGameOver(); return; }
@@ -4062,7 +4064,8 @@ function refreshTrait() {
     return;
   }
   list.sort(function (a, b) {
-    var wa = a.tier >= 0 ? a.tier : -1, wb = b.tier >= 0 ? b.tier : -1;
+    var wa = a.def.type === 'unique' ? 9 : (a.tier >= 0 ? a.tier : -1);
+    var wb = b.def.type === 'unique' ? 9 : (b.tier >= 0 ? b.tier : -1);
     if (wa !== wb) return wb - wa;
     return b.count - a.count;
   });
@@ -4677,7 +4680,11 @@ function bindCanvas() {
     if (!S) return;
     var r = buyXp(); if (!r.ok) toast(r.why); else { toast('경험치 +4'); refreshAll(); }
   });
-  $('scoutBackBtn').addEventListener('click', function () { UI.scout = null; refreshAll(); draw(0); });
+  $('scoutBackBtn').addEventListener('click', function () {
+    UI.scout = null;
+    var sb = $('scoutBanner'); if (sb) sb.classList.remove('show');
+    refreshAll(); draw(0);
+  });
 
   document.addEventListener('keydown', function (e) {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
@@ -4694,7 +4701,7 @@ function bindCanvas() {
       if (UI.sel && S.phase === 'prep') moveSelected();
     } else if (e.key === ' ') {
       e.preventDefault();
-      if (UI.scout) { UI.scout = null; refreshAll(); draw(0); return; }
+      if (UI.scout) { UI.scout = null; var sb2 = $('scoutBanner'); if (sb2) sb2.classList.remove('show'); refreshAll(); draw(0); return; }
       if (S.phase === 'prep' || S.phase === 'augment') {
         if (S.phase === 'augment') { pickAugment(0); closeModal(); }
         if (Room.mode === 'online') Room.setReady(); else beginLocalCombat();
@@ -4788,6 +4795,8 @@ function scoutPlayer(uid) {
     if (p && !p.board && p.isBot) generateAIBoard(p, p.uid + '-' + S.roundNo);
     if ($('scoutName')) $('scoutName').textContent = p ? p.nick : '';
   }
+  var sb = $('scoutBanner');
+  if (sb) sb.classList.toggle('show', !!UI.scout);
   refreshAll();
   draw(0);
 }
