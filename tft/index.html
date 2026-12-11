@@ -4426,12 +4426,14 @@ function renderCarousel() {
   var fill = $('carFill');
   if (fill) fill.style.width = Math.max(0, Math.min(100, (cr.endAt - Date.now()) / (ROUND_CAROUSEL_TIME * 1000) * 100)) + '%';
   UI.carAngle = (UI.carAngle + 0.35) % 360;
-  ring.style.transform = 'rotate(' + UI.carAngle + 'deg)';
+  ring.style.transform = 'none';
   var slots = ring.querySelectorAll('.car-slot');
   for (var k = 0; k < slots.length; k++) {
     var a = parseFloat(slots[k].getAttribute('data-ang')) || 0;
+    var rot = a + UI.carAngle;
+    slots[k].style.transform = 'rotate(' + rot + 'deg) translate(112px) rotate(' + (-rot) + 'deg)';
     var inner = slots[k].firstElementChild || slots[k].firstChild;
-    if (inner) inner.style.transform = 'rotate(' + (-UI.carAngle - a) + 'deg)';
+    if (inner) inner.style.transform = 'none';
   }
 }
 
