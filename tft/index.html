@@ -7071,17 +7071,18 @@ function buildInterest3D() {
       socket.position.set(x, 0.06, z);
       T3.scene.add(socket);
       var coin = new THREE.Group();
-      var disc = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.06, 24), M3(0xf3cf72, { r: 0.22, m: 0.95, e: 0x6b4a10, ei: 0.7 }));
-      disc.rotation.x = Math.PI / 2;
+      var disc = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.05, 26), M3(0xf3cf72, { r: 0.22, m: 0.95, e: 0x6b4a10, ei: 0.75 }));
       coin.add(disc);
-      var ring = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.022, 8, 24), M3(0xffeaa6, { r: 0.18, m: 0.9, e: 0x8a6a20, ei: 1.0 }));
+      var ring = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.02, 8, 26), M3(0xffeaa6, { r: 0.18, m: 0.9, e: 0x8a6a20, ei: 1.0 }));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.03;
       coin.add(ring);
       var spark = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({
         map: softDiscTexture('rgba(255,210,110,0.85)', 'rgba(255,170,40,0.15)'),
         transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55
       }));
       coin.add(spark);
-      coin.position.set(x, 0.31, z);
+      coin.position.set(x, 0.12, z);
       coin.visible = false;
       T3.scene.add(coin);
       T3.coinSolids.push(coin);
