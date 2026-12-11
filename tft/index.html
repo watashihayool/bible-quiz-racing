@@ -231,7 +231,7 @@ aside.panel{
   gap:8px;padding:6px 8px;background:linear-gradient(180deg,rgba(13,20,36,.97),rgba(8,12,22,.92));
   border-top:1px solid var(--line);align-items:stretch;min-height:104px
 }
-#shopMeta{display:flex;flex-direction:column;justify-content:center;gap:3px;border-right:1px solid var(--line);padding-right:8px}
+#shopMeta{position:relative;display:flex;flex-direction:column;justify-content:center;gap:3px;border-right:1px solid var(--line);padding-right:8px}
 .gold-big{display:flex;align-items:center;gap:5px;font-size:22px;font-weight:900;color:var(--gold2);line-height:1}
 .gold-big small{font-size:8.5px;color:var(--dim);font-weight:700;letter-spacing:.5px}
 .interest{font-size:9.5px;color:#8fd6ff;font-weight:800}
@@ -239,7 +239,7 @@ aside.panel{
 .streakBadge{font-size:10px;font-weight:800;color:var(--dim)}
 .streakBadge.win{color:#ffb454;text-shadow:0 0 10px rgba(255,180,84,.45)}
 .streakBadge.lose{color:#8fb4ff}
-.lockbtn{position:absolute;right:6px;top:6px;font-size:13px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:7px;color:var(--text);padding:2px 7px;cursor:pointer}
+.lockbtn{position:absolute;right:0;top:-2px;font-size:13px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:7px;color:var(--text);padding:2px 7px;cursor:pointer}
 .lockbtn.on{border-color:var(--gold);color:var(--gold2);background:rgba(240,198,116,.15)}
 #shopCtrl{display:flex;flex-direction:column;gap:3px;justify-content:center;border-right:1px solid var(--line);padding-right:8px}
 .lvline{display:flex;align-items:baseline;gap:5px;font-size:11px;font-weight:800}
@@ -554,7 +554,7 @@ aside.panel{
   <div class="lobby-card">
     <div class="logo-big">♟️</div>
     <h1>롤체 시너지 체스</h1>
-    <p class="sub">TFT식 스테이지 진행 · 8인 오토배틀러 · 챔피언 24종 · 시너지 12종</p>
+    <p class="sub">TFT식 스테이지 진행 · 8인 오토배틀러 · 챔피언 27종(5코 예수님) · 시너지 13종</p>
     <label class="field"><span>닉네임</span><input id="nickInput" maxlength="10" placeholder="하율" value="하율"></label>
     <div class="lobby-actions">
       <button class="btn primary big" id="soloBtn"><span>🤖 혼자 하기</span><small>봇 7명과 8인 게임</small></button>
@@ -4037,7 +4037,7 @@ function refreshTop() {
   if ($('hpVal')) $('hpVal').textContent = me ? Math.max(0, Math.round(me.hp)) : 0;
   if ($('goldVal')) $('goldVal').textContent = Math.floor(S.gold);
   if ($('levelVal')) $('levelVal').textContent = S.level;
-  var fighting = S.phase === 'combat' || S.phase === 'result' || S.phase === 'wait' || S.phase === 'carousel' || S.phase === 'over';
+  var fighting = S.phase === 'combat' || S.phase === 'result' || S.phase === 'wait' || S.phase === 'over';
   if ($('startBtn')) {
     var show = S.phase === 'prep' || S.phase === 'augment';
     $('startBtn').style.display = show ? 'block' : 'none';
@@ -4341,41 +4341,52 @@ function bindTooltips() {
 }
 
 /* ---------------- 공동 선택 렌더 ---------------- */
+function carouselSignature() {
+  var cr = S && S.carousel;
+  if (!cr) return '';
+  return cr.slots.map(function (s) { return s.takenBy ? '1' : '0'; }).join('') + '|' + cr.turn + '|' + (carouselPickable() ? 1 : 0);
+}
+
 function renderCarousel() {
   var layer = $('carouselLayer');
   if (!layer) return;
   var cr = S && S.carousel;
-  if (!cr || S.phase !== 'carousel') { layer.classList.remove('show'); return; }
+  if (!cr || S.phase !== 'carousel') { layer.classList.remove('show'); UI.carSig = ''; return; }
   layer.classList.add('show');
   var ring = $('carRing');
-  var pickable = carouselPickable();
-  var html = '';
-  var R = 112;
-  cr.slots.forEach(function (s, i) {
-    var ang = (360 / cr.slots.length) * i - 90;
-    var ch = CH[s.champId];
-    var it = ITEMS[s.item];
-    html += '<div class="car-slot' + (s.takenBy ? ' taken' : '') + (pickable ? ' pickable' : '') + '" data-car="' + s.idx + '" style="transform:rotate(' + ang + 'deg) translate(' + R + 'px)' + (s.takenBy ? '' : '') + '">' +
-      '<div class="inner" data-ang="' + ang + '">' +
-      '<div class="cc" style="background:radial-gradient(circle at 35% 30%,' + ch.look.accent + ',' + ch.look.color + ')">' + ch.name.slice(0, 1) + '</div>' +
-      '<div class="cn">' + ch.name + '</div></div>' +
-      (it ? '<span class="ci">' + it.icon + '</span>' : '') + '</div>';
-  });
-  ring.innerHTML = html;
-  var turnUid = carouselTurnUid();
-  var turnP = turnUid ? playerById(turnUid) : null;
-  var turnEl = $('carTurn');
-  if (pickable) turnEl.innerHTML = '<b>당신의 차례!</b> 회전판에서 하나를 클릭하세요';
-  else turnEl.innerHTML = turnP ? (turnP.isBot ? '🤖 ' : '') + escapeHtml(turnP.nick) + ' 님이 고르는 중...' : '선택 중...';
+  var sig = carouselSignature();
+  if (UI.carSig !== sig) {
+    UI.carSig = sig;
+    var pickable = carouselPickable();
+    var html = '';
+    var R = 112;
+    cr.slots.forEach(function (s, i) {
+      var ang = (360 / cr.slots.length) * i - 90;
+      var ch = CH[s.champId];
+      var it = ITEMS[s.item];
+      html += '<div class="car-slot' + (s.takenBy ? ' taken' : '') + (pickable ? ' pickable' : '') + '" data-car="' + s.idx + '" data-ang="' + ang + '" style="transform:rotate(' + ang + 'deg) translate(' + R + 'px)">' +
+        '<div class="inner" style="transform:rotate(' + (-ang) + 'deg)">' +
+        '<div class="cc" style="background:radial-gradient(circle at 35% 30%,' + ch.look.accent + ',' + ch.look.color + ')">' + ch.name.slice(0, 1) + '</div>' +
+        '<div class="cn">' + ch.name + '</div></div>' +
+        (it ? '<span class="ci">' + it.icon + '</span>' : '') + '</div>';
+    });
+    ring.innerHTML = html;
+    var turnUid = carouselTurnUid();
+    var turnP = turnUid ? playerById(turnUid) : null;
+    var turnEl = $('carTurn');
+    if (pickable) turnEl.innerHTML = '<b>당신의 차례!</b> 회전판에서 하나를 클릭하세요';
+    else turnEl.innerHTML = turnP ? (turnP.isBot ? '🤖 ' : '') + escapeHtml(turnP.nick) + ' 님이 고르는 중...' : '선택 중...';
+  }
   $('carHeadSub').textContent = '체력이 낮은 순서로 선택합니다 · ' + Math.ceil(Math.max(0, (cr.endAt - Date.now()) / 1000)) + '초';
   var fill = $('carFill');
   if (fill) fill.style.width = Math.max(0, Math.min(100, (cr.endAt - Date.now()) / (ROUND_CAROUSEL_TIME * 1000) * 100)) + '%';
-  UI.carAngle = (UI.carAngle + 0.15) % 360;
+  UI.carAngle = (UI.carAngle + 0.35) % 360;
   ring.style.transform = 'rotate(' + UI.carAngle + 'deg)';
-  var inners = ring.querySelectorAll('.inner');
-  for (var k = 0; k < inners.length; k++) {
-    var a = parseFloat(inners[k].getAttribute('data-ang')) || 0;
-    inners[k].style.transform = 'rotate(' + (-UI.carAngle - a) + 'deg)';
+  var slots = ring.querySelectorAll('.car-slot');
+  for (var k = 0; k < slots.length; k++) {
+    var a = parseFloat(slots[k].getAttribute('data-ang')) || 0;
+    var inner = slots[k].firstElementChild || slots[k].firstChild;
+    if (inner) inner.style.transform = 'rotate(' + (-UI.carAngle - a) + 'deg)';
   }
 }
 
@@ -4452,7 +4463,7 @@ function onBenchClick(i) {
 }
 
 function buyFromShop(i) {
-  if (!S || S.phase === 'combat' || S.phase === 'result' || S.phase === 'wait' || S.phase === 'carousel') return;
+  if (!S || S.phase === 'combat' || S.phase === 'result' || S.phase === 'wait') return;
   var res = buyUnit(i);
   if (!res.ok) { toast(res.why); return; }
   var c = CH[res.unit.champId];
@@ -5779,11 +5790,11 @@ function drawBoardHexes(g) {
       var hovered = UI.hover && UI.hover.r === r && UI.hover.c === c;
       var placeable = S && (S.phase === 'prep' || S.phase === 'augment') && r >= PLAYER_ROW0;
       hexPath(ctx, p.x, p.y, g.R * 0.94);
-      ctx.fillStyle = enemy ? 'rgba(255,90,90,0.045)' : 'rgba(80,160,255,0.055)';
+      ctx.fillStyle = enemy ? 'rgba(255,90,90,0.075)' : 'rgba(80,160,255,0.095)';
       if (hovered && placeable) ctx.fillStyle = 'rgba(240,198,116,0.16)';
       ctx.fill();
       ctx.lineWidth = hovered ? 1.8 : 1;
-      ctx.strokeStyle = hovered && placeable ? 'rgba(240,198,116,0.7)' : (enemy ? 'rgba(255,120,120,0.14)' : 'rgba(120,170,255,0.17)');
+      ctx.strokeStyle = hovered && placeable ? 'rgba(240,198,116,0.75)' : (enemy ? 'rgba(255,120,120,0.26)' : 'rgba(120,170,255,0.3)');
       ctx.stroke();
     }
   }
