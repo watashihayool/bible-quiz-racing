@@ -3864,6 +3864,9 @@ function hexColor(hex, a) {
   var r = parseInt(h.slice(0, 2), 16) || 0, g = parseInt(h.slice(2, 4), 16) || 0, b = parseInt(h.slice(4, 6), 16) || 0;
   return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
 }
+function championsWithTag(key) {
+  return CHAMPIONS.filter(function (c) { return tagsOf(c).indexOf(key) >= 0; }).sort(function (a, b) { return a.cost - b.cost; });
+}
 function escapeHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
     return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
