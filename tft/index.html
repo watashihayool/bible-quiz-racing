@@ -1126,13 +1126,13 @@ var AUGMENTS = [
 
 /* ---------------- AI 라이벌 ---------------- */
 var AI_DEFS = [
-  { id: 'mina', name: '불꽃술사 미나', icon: '🔥', theme: ['fire', 'duelist'], color: '#ff7a3d' },
-  { id: 'raon', name: '서리군주 라온', icon: '❄️', theme: ['frost', 'vanguard'], color: '#7fd4ff' },
-  { id: 'yujin', name: '번개도적 유진', icon: '⚡', theme: ['storm', 'ranger'], color: '#ffe66d' },
-  { id: 'sion', name: '그림자사냥꾼 시온', icon: '🌑', theme: ['umbra', 'executioner'], color: '#b28bff' },
-  { id: 'harin', name: '성광기사 하린', icon: '🌟', theme: ['radiance', 'vanguard'], color: '#ffd76e' },
-  { id: 'doyun', name: '숲의수호자 도윤', icon: '🌿', theme: ['verdant', 'arcanist'], color: '#7ee08a' },
-  { id: 'sera', name: '발명왕 세라', icon: '⚙️', theme: ['inventor', 'arcanist'], color: '#ffc46b' }
+  { id: 'mina', name: '뽀로로사랑', icon: '🐧', theme: ['frost', 'vanguard'], color: '#7fd4ff' },
+  { id: 'raon', name: '크롱친구', icon: '🦖', theme: ['frost', 'duelist'], color: '#5fbf6a' },
+  { id: 'yujin', name: '피카츄팬', icon: '⚡', theme: ['storm', 'ranger'], color: '#ffe66d' },
+  { id: 'sion', name: '케로로대장', icon: '🐸', theme: ['storm', 'duelist'], color: '#6cc14f' },
+  { id: 'harin', name: '타요기사', icon: '🚌', theme: ['inventor', 'vanguard'], color: '#4fa8e8' },
+  { id: 'doyun', name: '토토로숲', icon: '🌲', theme: ['verdant', 'arcanist'], color: '#7ee08a' },
+  { id: 'sera', name: '기로로특공', icon: '🔪', theme: ['umbra', 'executioner'], color: '#b28bff' }
 ];
 
 /* ---------------- 상점 확률 · 레벨 ---------------- */
@@ -2025,9 +2025,15 @@ function finishCarousel(timeout) {
   if (!cr) return;
   if (timeout && cr.order[cr.turn] === S.me) autoPickCarousel();
   S.carousel = null;
+  renderCarousel();
+  if (Room && Room.mode === 'online') {
+    var rem = Math.max(4, (Room.deadline - Room.serverNow()) / 1000);
+    setPhase('prep', rem);
+    refreshAll();
+    return;
+  }
   setPhase('wait', 1.2);
   refreshAll();
-  renderCarousel();
   advanceRound(1000);
 }
 
@@ -5880,7 +5886,7 @@ function drawPrepBoard(g) {
       if (!ch) continue;
       var p = hexCenter(r, c);
       var selected = sel && sel.t === 'board' && sel.r === r && sel.c === c;
-      drawDisc(p.x, p.y, g.R * 0.74, {
+      drawDisc(p.x, p.y, g.R * 0.78, {
         look: ch.look,
         team: 'ally', star: u.star,
         hp: ch.hp * STAR_HP[u.star], hpMax: ch.hp * STAR_HP[u.star],
@@ -5902,7 +5908,7 @@ function drawScoutBoard(g) {
       var ch = CH[u.champId];
       if (!ch) continue;
       var pt = hexCenter(r, c);
-      drawDisc(pt.x, pt.y, g.R * 0.74, {
+      drawDisc(pt.x, pt.y, g.R * 0.78, {
         look: ch.look, team: 'scout', star: u.star || 1,
         hp: ch.hp * STAR_HP[u.star || 1], hpMax: ch.hp * STAR_HP[u.star || 1]
       });
@@ -5932,7 +5938,7 @@ function drawCombat(g, dt) {
   list.sort(function (a, b) { return a.r - b.r; });
   list.forEach(function (u) {
     var ch = u.champ;
-    drawDisc(u.px, u.py, g.R * 0.74, {
+    drawDisc(u.px, u.py, g.R * 0.78, {
       look: ch.look, team: u.team, star: u.star,
       hp: u.hp, hpMax: u.maxHp, mana: u.mana, manaMax: u.maxMana,
       items: u.items, shield: u.shield, stunned: u.stun > 0, urf: C.urf
@@ -6062,7 +6068,7 @@ function drawGhostDisc(g) {
   var rect = canvas.getBoundingClientRect();
   ctx.save();
   ctx.globalAlpha = 0.85;
-  drawDisc(UI.ghostPos.x - rect.left, UI.ghostPos.y - rect.top, g.R * 0.74, {
+  drawDisc(UI.ghostPos.x - rect.left, UI.ghostPos.y - rect.top, g.R * 0.78, {
     look: ch.look, team: 'ally', star: u.star, items: u.items
   });
   ctx.restore();
