@@ -21,7 +21,7 @@ import { PodiumStage } from './podium.js';
 import { computeStandings, raceDistance } from './ranking.js';
 import { SyncedQuiz, HostQuizDirector } from './quizSync.js';
 import { buildQuestionPool, poolByKey, normalizeSets, normalizeSet, describeSelection } from './quizSets.js';
-import { THEMES, DEFAULT_THEME_ID, getTheme } from './themes.js';
+import { DEFAULT_THEME_ID, getTheme } from './themes.js';
 import { room, serverNow } from '../net/index.js';
 
 const UP_V = new THREE.Vector3(0, 1, 0);

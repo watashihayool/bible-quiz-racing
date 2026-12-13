@@ -387,6 +387,8 @@ export class RoomClient {
     const { db } = getFirebase();
     const metaRef = ref(db, `rooms/${this.roomCode}/meta`);
     if (type === 'start') {
+      // 지난 경기의 퀴즈 라운드가 남아 있으면 지우고 새로 시작한다
+      try { await set(ref(db, `rooms/${this.roomCode}/meta/quiz`), null); } catch { /* 무시 */ }
       // 참가 순서를 무작위로 섞어 5×4 출발 그리드(1~20번)를 정해 모든 클라이언트가 같은 위치에서 출발
       const playersSnap = await get(ref(db, `rooms/${this.roomCode}/players`));
       const players = playersSnap.val() || {};
@@ -403,6 +405,7 @@ export class RoomClient {
     } else if (type === 'resume') {
       await update(metaRef, { state: 'racing' });
     } else if (type === 'end') {
+      try { await set(ref(db, `rooms/${this.roomCode}/meta/quiz`), null); } catch { /* 무시 */ }
       await update(metaRef, { state: 'finished' });
     } else if (type === 'reset') {
       await update(metaRef, { state: 'lobby' });
