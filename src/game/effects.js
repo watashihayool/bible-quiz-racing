@@ -104,6 +104,47 @@ export class Effects {
     scene.add(this.flash);
     this.flashTime = 0;
 
+    // 부스트 3D 충격파 링 풀 (진행 방향에 수직인 토러스가 퍼져 나간다)
+    this.boostRings = [];
+    const boostRingGeo = new THREE.TorusGeometry(1, 0.085, 8, 26);
+    for (let i = 0; i < 5; i++) {
+      const mesh = new THREE.Mesh(
+        boostRingGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0x9be8ff,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+        })
+      );
+      mesh.visible = false;
+      scene.add(mesh);
+      this.boostRings.push({ mesh, t: 0, active: false });
+    }
+    this._boostRingCursor = 0;
+    this._zAxis = new THREE.Vector3(0, 0, 1);
+
+    // 폭발 3D 파편 풀 — 점 파티클과 달리 실제 입체 조각이 튀어 오른다
+    this.debris = [];
+    const debrisGeo = new THREE.BoxGeometry(0.44, 0.28, 0.58);
+    const debrisColors = [0xff8a33, 0xffd08a, 0x8a93a8, 0xff3b2f];
+    for (let i = 0; i < 20; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: debrisColors[i % debrisColors.length], transparent: true, toneMapped: false });
+      const mesh = new THREE.Mesh(debrisGeo, mat);
+      mesh.visible = false;
+      scene.add(mesh);
+      this.debris.push({
+        mesh,
+        vel: new THREE.Vector3(),
+        spin: new THREE.Vector3(),
+        t: 0,
+        life: 1,
+        active: false,
+      });
+    }
+
     this._tmpColor = new THREE.Color();
     this._tmpPos = new THREE.Vector3();
     this._tmpVel = new THREE.Vector3();
@@ -140,6 +181,21 @@ export class Effects {
       vel.y += (Math.random() - 0.5) * 0.6;
       this._spawn(pos, vel, 0.35 + Math.random() * 0.3, 0.55, i === 0 ? 0xffd08a : color, { drag: 0.94, grow: 1.2 });
     }
+  }
+
+  /** 부스트 3D 충격파 — 차 뒤에서 링이 퍼져 나가 속도감을 만든다 */
+  boostRing(position, forward, color = 0x9be8ff) {
+    const r = this.boostRings[this._boostRingCursor++ % this.boostRings.length];
+    if (!r) return;
+    r.active = true;
+    r.t = 0;
+    r.mesh.visible = true;
+    r.mesh.position.copy(position).addScaledVector(forward, 2.3);
+    r.mesh.position.y += 0.5;
+    r.mesh.quaternion.setFromUnitVectors(this._zAxis, forward);
+    r.mesh.scale.setScalar(0.55);
+    r.mesh.material.color.setHex(color);
+    r.mesh.material.opacity = 0.85;
   }
 
   /** 오프로드 먼지 */
@@ -196,6 +252,21 @@ export class Effects {
     this.flash.position.y += 2;
     this.flash.intensity = 900;
     this.flashTime = 0.5;
+
+    // 3D 파편 — 회전하며 튀어 오르는 입체 조각
+    for (const d of this.debris) {
+      if (d.active) continue;
+      d.active = true;
+      d.t = 0;
+      d.life = 0.8 + Math.random() * 0.7;
+      d.mesh.visible = true;
+      d.mesh.position.copy(base);
+      d.mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+      d.mesh.scale.setScalar(0.7 + Math.random() * 0.9);
+      d.mesh.material.opacity = 1;
+      d.vel.set((Math.random() - 0.5) * 15, 5 + Math.random() * 11, (Math.random() - 0.5) * 15);
+      d.spin.set((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9);
+    }
   }
 
   /** 아이템 획득 반짝임 */
@@ -278,6 +349,37 @@ export class Effects {
       this.flash.intensity = Math.max(0, this.flash.intensity * Math.pow(0.02, dt));
     } else {
       this.flash.intensity = 0;
+    }
+
+    // 부스트 충격파 링
+    for (const r of this.boostRings) {
+      if (!r.active) continue;
+      r.t += dt;
+      const k = r.t / 0.42;
+      r.mesh.scale.setScalar(0.55 + k * 3.1);
+      r.mesh.material.opacity = Math.max(0, 0.85 * (1 - k));
+      if (k >= 1) {
+        r.active = false;
+        r.mesh.visible = false;
+      }
+    }
+
+    // 폭발 파편
+    for (const d of this.debris) {
+      if (!d.active) continue;
+      d.t += dt;
+      const k = d.t / d.life;
+      if (k >= 1) {
+        d.active = false;
+        d.mesh.visible = false;
+        continue;
+      }
+      d.vel.y -= 22 * dt;
+      d.mesh.position.addScaledVector(d.vel, dt);
+      d.mesh.rotation.x += d.spin.x * dt;
+      d.mesh.rotation.y += d.spin.y * dt;
+      d.mesh.rotation.z += d.spin.z * dt;
+      d.mesh.material.opacity = Math.max(0, 1 - Math.pow(k, 2));
     }
   }
 }

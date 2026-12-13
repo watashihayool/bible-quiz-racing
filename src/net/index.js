@@ -22,6 +22,37 @@ import { getFirebase, firebaseEnabled } from '../config/firebase.js';
 const ALLOWED_DOMAIN = '@ya.or.kr';
 const ADMIN_EMAIL = '2026h320@ya.or.kr';
 
+// ── 서버 시각 보정 ─────────────────────────────────────────────
+// Firebase 의 /.info/serverTimeOffset(ms) 를 구독해 두면, 클라이언트 PC·폰의 시계가
+// 서로 달라도 모든 참가자가 같은 순간에 같은 퀴즈를 본다.
+let _serverOffsetMs = 0;
+let _clockStarted = false;
+
+/** 보정된 서버 기준 현재 시각(ms) — 멀티 퀴즈 동기화의 단일 시간 기준 */
+export function serverNow() {
+  return Date.now() + _serverOffsetMs;
+}
+
+export function serverOffsetMs() {
+  return _serverOffsetMs;
+}
+
+function startServerClock(db) {
+  if (_clockStarted || !db) return;
+  _clockStarted = true;
+  try {
+    onValue(ref(db, '.info/serverTimeOffset'), (snap) => {
+      const v = Number(snap.val());
+      if (Number.isFinite(v)) _serverOffsetMs = v;
+    }, () => {
+      // 시간 보정을 못 받아도 로컬 시계로 계속 동작한다
+      _clockStarted = false;
+    });
+  } catch {
+    _clockStarted = false;
+  }
+}
+
 function isAllowedEmail(email) {
   return String(email || '').trim().toLowerCase().endsWith(ALLOWED_DOMAIN);
 }
@@ -51,7 +82,8 @@ export class RoomClient {
   }
 
   onAuth(cb, onDenied = null) {
-    const { auth } = getFirebase();
+    const { auth, db } = getFirebase();
+    startServerClock(db);
     return onAuthStateChanged(auth, async (u) => {
       if (u && !isAllowedEmail(u.email)) {
         await signOut(auth);
@@ -98,20 +130,25 @@ export class RoomClient {
   }
 
   /** 운영자(2026h320@ya.or.kr 전용)로 새 방 생성 — 운영자는 경기에 참가하지 않음 */
-  async createRoom({ laps = 3, mapId = 'morning-grace' } = {}) {
+  async createRoom({ laps = 3, mapId = 'morning-grace', quizSetIds = null, includeBaseQuiz = true } = {}) {
     if (!this.user) throw new Error('먼저 Google 로그인이 필요합니다.');
     if (!this.isAdmin()) throw new Error('방 만들기(운영자 역할)는 2026h320@ya.or.kr 계정만 가능합니다.');
     const { db } = getFirebase();
+    startServerClock(db);
     const code = randomRoomCode();
     const metaRef = ref(db, `rooms/${code}/meta`);
-    await set(metaRef, {
+    const payload = {
       hostUid: this.user.uid,
       hostName: this.user.displayName.slice(0, 12),
       mapId,
       laps,
       state: 'lobby',
       createdAt: serverTimestamp(),
-    });
+    };
+    // 선택한 퀴즈 세트(배열)와 기본 성경 퀴즈 포함 여부 — 참가자도 같은 풀을 만든다
+    if (Array.isArray(quizSetIds) && quizSetIds.length) payload.quizSetIds = quizSetIds.slice(0, 30);
+    if (includeBaseQuiz === false) payload.includeBaseQuiz = false;
+    await set(metaRef, payload);
     this.roomCode = code;
     this.isHost = true;
     this._subscribeRoom(code);
@@ -125,6 +162,7 @@ export class RoomClient {
     if (!code) throw new Error('방 코드를 입력해 주세요.');
 
     const { db } = getFirebase();
+    startServerClock(db);
     const metaSnap = await get(ref(db, `rooms/${code}/meta`));
     if (!metaSnap.exists()) {
       throw new Error(`방 코드 '${code}'를 찾을 수 없습니다.`);
@@ -241,6 +279,109 @@ export class RoomClient {
     await remove(ref(db, `rooms/${this.roomCode}/players/${targetUid}`));
   }
 
+  /** 운영자가 방의 맵 테마를 바꾼다 (대기실에서만) */
+  async setMap(mapId) {
+    if (!this.roomCode || !this.isHost) return;
+    const id = String(mapId || '').slice(0, 32);
+    if (!id) return;
+    const { db } = getFirebase();
+    await update(ref(db, `rooms/${this.roomCode}/meta`), { mapId: id });
+  }
+
+  /** 운영자가 방의 출제 퀴즈 세트를 바꾼다 (대기실에서만) */
+  async setQuizSets({ quizSetIds = [], includeBaseQuiz = true } = {}) {
+    if (!this.roomCode || !this.isHost) return;
+    const { db } = getFirebase();
+    const payload = {
+      quizSetIds: Array.isArray(quizSetIds) ? quizSetIds.slice(0, 30) : [],
+      includeBaseQuiz: includeBaseQuiz !== false,
+    };
+    await update(ref(db, `rooms/${this.roomCode}/meta`), payload);
+  }
+
+  // ── 운영자 전용: 퀴즈 세트 저장소 ─────────────────────────────
+  /** 로그인한 누구나 읽을 수 있는 퀴즈 세트 목록 */
+  async loadQuizSets() {
+    const { db } = getFirebase();
+    const snap = await get(ref(db, 'quizSets'));
+    return snap.val() || {};
+  }
+
+  /** 운영자만 저장 가능(보안 규칙으로 강제) */
+  async saveQuizSet({ id = '', name, questions }) {
+    if (!this.user) throw new Error('먼저 Google 로그인이 필요합니다.');
+    if (!this.isAdmin()) throw new Error('퀴즈 세트 저장은 운영자(2026h320@ya.or.kr)만 가능합니다.');
+    const { db } = getFirebase();
+    let setId = String(id || '').trim();
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(setId)) setId = push(ref(db, 'quizSets')).key;
+    await set(ref(db, `quizSets/${setId}`), {
+      name: String(name || '').slice(0, 40),
+      questions: (questions || []).slice(0, 60).map((q) => ({
+        q: String(q.q || '').slice(0, 180),
+        choices: (q.choices || []).slice(0, 4).map((c) => String(c || '').slice(0, 90)),
+        answer: Number(q.answer) || 0,
+        explanation: String(q.explanation || '').slice(0, 240),
+      })),
+      ownerUid: this.user.uid,
+      updatedAt: Date.now(),
+    });
+    return setId;
+  }
+
+  async deleteQuizSet(setId) {
+    if (!this.user || !this.isAdmin()) throw new Error('퀴즈 세트 삭제는 운영자만 가능합니다.');
+    const id = String(setId || '').trim();
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return;
+    const { db } = getFirebase();
+    await remove(ref(db, `quizSets/${id}`));
+  }
+
+  /**
+   * 운영자: 퀴즈 라운드 발행.
+   * meta 아래에 쓰는 이유 — 현재 게시된 보안 규칙에서 `rooms/{code}/quiz` 는 `write: false`(서버 전용)라
+   * 클라이언트가 쓸 수 없다. meta 는 방장만 쓸 수 있으므로 규칙 변경 없이 동기화가 가능하다.
+   */
+  async publishQuizRound(round) {
+    if (!this.roomCode || !this.isHost || !round?.id) return;
+    const { db } = getFirebase();
+    const payload = {
+      id: String(round.id),
+      seq: Number(round.seq) || 0,
+      key: String(round.key || `base:${Number(round.problemId) || 0}`),
+      problemId: Number(round.problemId) || 0,
+      choiceOrder: Array.isArray(round.choiceOrder) ? round.choiceOrder.slice(0, 6) : [],
+      q: String(round.q || '').slice(0, 180),
+      choices: Array.isArray(round.choices) ? round.choices.slice(0, 6).map((c) => String(c).slice(0, 90)) : [],
+      startedAt: Number(round.startedAt),
+      endsAt: Number(round.endsAt),
+    };
+    await update(ref(db, `rooms/${this.roomCode}/meta/quiz`), payload);
+  }
+
+  /** 운영자: 진행 중인 퀴즈 라운드를 지운다(일시정지·경기 종료) */
+  async clearQuizRound() {
+    if (!this.roomCode || !this.isHost) return;
+    const { db } = getFirebase();
+    try {
+      await set(ref(db, `rooms/${this.roomCode}/meta/quiz`), null);
+    } catch {
+      // 규칙/네트워크 문제로 지우지 못해도 다음 라운드가 덮어쓴다
+    }
+  }
+
+  /** 참가자: 내가 고른 답을 기록 (정답 판정은 클라이언트, 기록은 본인 경로에만) */
+  async submitQuizAnswer({ quizId, choice }) {
+    if (!this.roomCode || !this.user || this.isHost) return;
+    if (!quizId) return;
+    const c = Number(choice);
+    if (!Number.isFinite(c) || c < 0 || c > 3) return;
+    const { db } = getFirebase();
+    await set(ref(db, `rooms/${this.roomCode}/answers/${this.user.uid}/${quizId}`), {
+      choice: c,
+      at: Math.round(serverNow()),
+    });
+  }
+
   async hostCommand({ type }) {
     if (!this.roomCode || !this.isHost) return;
     const { db } = getFirebase();
@@ -268,7 +409,7 @@ export class RoomClient {
     }
   }
 
-  async sendState({ lap, progress, dist, lateral, speed, yaw, finishedAt }) {
+  async sendState({ lap, progress, dist, lateral, speed, yaw, finishedAt, streak, items }) {
     if (!this.roomCode || !this.user || this.isHost) return;
     const { db } = getFirebase();
     const payload = {
@@ -279,6 +420,9 @@ export class RoomClient {
       yaw: Math.max(-3.15, Math.min(3.15, yaw)),
       updatedAt: Date.now(),
     };
+    // 관전 HUD용(1초에 한 번) — 연속 정답·보유 아이템
+    if (Number.isFinite(streak)) payload.streak = Math.max(0, Math.min(999, Math.round(streak)));
+    if (Array.isArray(items)) payload.items = items.slice(0, 2).map((t) => String(t).slice(0, 12));
     // 진행 거리(완료 바퀴 + 진행도) — 출발 직후 음수(-0.014)도 허용해 순위를 정확히 맞춘다
     if (Number.isFinite(dist)) payload.dist = Math.round(Math.max(-1, Math.min(10.5, dist)) * 1000) / 1000;
     if (typeof finishedAt === 'number') payload.finishedAt = finishedAt;

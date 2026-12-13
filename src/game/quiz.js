@@ -24,6 +24,17 @@ export class QuizManager {
     this._pickVoice();
   }
 
+  /**
+   * 출제 문제 풀 교체(기본 성경 퀴즈 + 운영자 커스텀 세트).
+   * 문항 형식({q, choices, answer, explanation})이 같아 그대로 섞어 쓴다.
+   */
+  setQuestions(questions) {
+    const list = Array.isArray(questions) && questions.length ? questions.slice() : QUESTIONS;
+    this.questions = list;
+    this.deck = [];
+    this.nextAt = 0;
+  }
+
   reset() {
     this.state = STATE.IDLE;
     this.timeLeft = 0;

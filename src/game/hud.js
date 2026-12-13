@@ -279,6 +279,20 @@ export class HUD {
     this._cache.quizSec = -1;
   }
 
+  /** ANSWER 아이템: 진행 중인 문제의 정답 선택지를 초록색으로 표시 */
+  revealAnswer(index) {
+    if (!this.el.quizChoices) return;
+    const buttons = this.el.quizChoices.querySelectorAll('.choice');
+    const btn = buttons[index];
+    if (btn) btn.classList.add('correct');
+    if (this.el.quizReveal) this.el.quizReveal.textContent = '💡 정답 공개 아이템 — 초록색 선택지가 정답입니다.';
+  }
+
+  /** 관전 모드 — 내 차 속도계/아이템 대신 관전 배너를 강조 */
+  setSpectatorMode(on) {
+    this.el.hud?.classList.toggle('is-spectating', !!on);
+  }
+
   setQuizSlot(text, progress = 0, alert = false) {
     const pct = Math.round(progress * 100);
     const key = `${text}|${pct}|${alert ? 1 : 0}`;
@@ -372,6 +386,14 @@ export class HUD {
         const p = this.track.worldToMap(r.x, r.z);
         const px = toX(p.x);
         const py = toY(p.y);
+        if (r.watched) {
+          // 관전 중인 차량 — 노란 발광 링으로 강조
+          ctx.beginPath();
+          ctx.arc(px, py, 10, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.9)';
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+        }
         ctx.beginPath();
         ctx.arc(px, py, 6.4, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(8, 16, 32, 0.55)';

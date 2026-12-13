@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import { room } from '../net/index.js';
 import { createCarModel } from './car.js';
 import { SHAPE_LIST, CHAR_LIST, ACC_LIST, generateCustomThumbnails } from './customThumbnails.js';
+import { themeList, getTheme } from './themes.js';
+import { renderQuizPicker, loadQuizSets, QuizStudio } from './quizStudio.js';
+import { describeSelection } from './quizSets.js';
 
 export class LobbyController {
   constructor(game) {
@@ -55,6 +58,19 @@ export class LobbyController {
       btnHostStart: document.getElementById('btn-host-start'),
       btnHostPause: document.getElementById('btn-host-pause'),
       btnHostEnd: document.getElementById('btn-host-end'),
+      themeOptions: document.getElementById('theme-options'),
+      themeCurrent: document.getElementById('theme-current'),
+      singleQuizPicker: document.getElementById('single-quiz-picker'),
+      singleQuizSummary: document.getElementById('single-quiz-summary'),
+      btnQuizRefresh: document.getElementById('btn-quiz-refresh'),
+      btnQuizStudio: document.getElementById('btn-quiz-studio'),
+      lobbyMapSelect: document.getElementById('lobby-map-select'),
+      lobbyQuizPicker: document.getElementById('lobby-quiz-picker'),
+      lobbyQuizSummary: document.getElementById('lobby-quiz-summary'),
+      lobbyMapName: document.getElementById('lobby-map-name'),
+      lobbyQuizName: document.getElementById('lobby-quiz-name'),
+      titleCircuit: document.getElementById('title-circuit'),
+      gameSub: document.getElementById('game-sub'),
     };
 
     this._buildCustomGrids();
@@ -62,6 +78,88 @@ export class LobbyController {
     this._initAuth();
     this._initPreview();
     this._applyCustomization();
+
+    // 맵 테마 · 퀴즈 세트 선택 UI
+    this.themeId = game.themeId || 'morning-grace';
+    this.singleSelection = { includeBase: true, setIds: [] };
+    this.studio = new QuizStudio(game, { onChange: () => this._refreshQuizPickers() });
+    this._buildThemeOptions();
+    this._refreshQuizPickers();
+    this._applyThemeLabels(this.themeId);
+    document.addEventListener('bqr:theme', (e) => this._applyThemeLabels(e.detail?.id));
+  }
+
+  // ── 맵 테마 선택 ───────────────────────────────────────────
+  _buildThemeOptions() {
+    const wrap = this.el.themeOptions;
+    if (!wrap) return;
+    wrap.innerHTML = themeList().map((t) => `
+      <button type="button" class="theme-opt${t.id === this.themeId ? ' is-active' : ''}" data-theme="${t.id}" title="${t.tagline}">
+        <span class="theme-emoji">${t.emoji}</span>
+        <span class="theme-label">${t.label}</span>
+      </button>`).join('');
+    wrap.querySelectorAll('[data-theme]').forEach((btn) => {
+      btn.addEventListener('click', () => this.chooseTheme(btn.dataset.theme));
+    });
+  }
+
+  chooseTheme(id) {
+    const applied = this.game.applyTheme(id);
+    this.themeId = applied.id;
+    this._buildThemeOptions();
+    this._applyThemeLabels(applied.id);
+    if (room.roomCode && room.isHost) room.setMap(applied.id).catch(() => {});
+  }
+
+  _applyThemeLabels(id) {
+    const theme = getTheme(id || this.themeId);
+    this.themeId = theme.id;
+    if (this.el.themeCurrent) this.el.themeCurrent.textContent = `${theme.emoji} ${theme.label}`;
+    if (this.el.titleCircuit) this.el.titleCircuit.textContent = `BIBLE QUIZ RACING · ${theme.circuitName}`;
+    if (this.el.gameSub) this.el.gameSub.textContent = theme.subtitle;
+    if (this.el.lobbyMapName) this.el.lobbyMapName.textContent = `${theme.emoji} ${theme.label}`;
+    if (this.el.lobbyMapSelect && this.el.lobbyMapSelect.value !== theme.id) this.el.lobbyMapSelect.value = theme.id;
+    this._buildThemeOptions();
+  }
+
+  // ── 퀴즈 세트 선택 ─────────────────────────────────────────
+  _refreshQuizPickers() {
+    const sets = this.game._quizSets || [];
+    const gameSel = this.game._quizSelection || this.singleSelection;
+    this.singleSelection = { includeBase: gameSel.includeBase, setIds: gameSel.setIds.slice() };
+    renderQuizPicker(
+      this.el.singleQuizPicker,
+      { sets, selection: this.singleSelection },
+      (sel) => {
+        this.singleSelection = sel;
+        this.game.setQuizSelection(sel);
+        this._updateQuizSummaries();
+      }
+    );
+    this._updateQuizSummaries();
+  }
+
+  _updateQuizSummaries() {
+    const sets = this.game._quizSets || [];
+    const label = describeSelection({
+      includeBase: this.game._quizSelection.includeBase,
+      sets,
+      setIds: this.game._quizSelection.setIds,
+    });
+    if (this.el.singleQuizSummary) this.el.singleQuizSummary.textContent = label;
+    if (this.el.lobbyQuizSummary) this.el.lobbyQuizSummary.textContent = label;
+    if (this.el.lobbyQuizName) this.el.lobbyQuizName.textContent = `📚 ${label}`;
+  }
+
+  async _reloadQuizSets() {
+    const res = await loadQuizSets(this.game);
+    this._refreshQuizPickers();
+    if (!res.ok) {
+      this.game.hud.showToast('퀴즈 세트를 불러오지 못했습니다(기본 퀴즈로 진행)', 'warn', 2400);
+    } else if (!res.sets.length) {
+      this.game.hud.showToast('저장된 퀴즈 세트가 없습니다 — 기본 성경 퀴즈로 진행', '', 2000);
+    }
+    return res;
   }
 
   _buildCustomGrids() {
@@ -215,6 +313,8 @@ export class LobbyController {
             if (this.el.btnCreate) {
               this.el.btnCreate.hidden = !isAdmin;
             }
+            if (this.el.btnQuizStudio) this.el.btnQuizStudio.hidden = !isAdmin;
+            this._reloadQuizSets();
           } else {
             this.el.authOut.hidden = false;
             this.el.authIn.hidden = true;
@@ -295,7 +395,13 @@ export class LobbyController {
     this.el.btnCreate?.addEventListener('click', async () => {
       this._showError('');
       try {
-        const code = await room.createRoom({ laps: 3 });
+        const sel = this.game._quizSelection;
+        const code = await room.createRoom({
+          laps: 3,
+          mapId: this.themeId,
+          quizSetIds: sel.setIds,
+          includeBaseQuiz: sel.includeBase,
+        });
         this._openLobby(code, true);
       } catch (e) {
         this._showError(e.message);
@@ -342,8 +448,23 @@ export class LobbyController {
     });
 
     this.el.btnHostEnd?.addEventListener('click', async () => {
+      await room.clearQuizRound().catch(() => {});
       await room.hostCommand({ type: 'end' });
     });
+
+    // 퀴즈 세트: 불러오기 / 운영자 편집기
+    this.el.btnQuizRefresh?.addEventListener('click', () => this._reloadQuizSets());
+    this.el.btnQuizStudio?.addEventListener('click', () => this.studio.show());
+
+    // 대기실: 방장 맵·퀴즈 세트 변경은 meta 에 기록해 모든 참가자에게 반영
+    if (this.el.lobbyMapSelect) {
+      this.el.lobbyMapSelect.innerHTML = themeList().map((t) => `<option value="${t.id}">${t.emoji} ${t.label}</option>`).join('');
+      this.el.lobbyMapSelect.value = this.themeId;
+      this.el.lobbyMapSelect.addEventListener('change', () => {
+        this.chooseTheme(this.el.lobbyMapSelect.value);
+        room.setMap(this.el.lobbyMapSelect.value).catch(() => {});
+      });
+    }
 
     room.onSnapshot((snap) => this._onSnapshot(snap));
   }
@@ -356,6 +477,36 @@ export class LobbyController {
     this.el.lobbyRole.textContent = isHost ? '운영자 (HOST)' : '참가자';
     this.el.playerControls.hidden = isHost;
     this.el.hostControls.hidden = !isHost;
+    this._lobbySelection = {
+      includeBase: this.game._quizSelection.includeBase,
+      setIds: this.game._quizSelection.setIds.slice(),
+    };
+    this._renderLobbyQuizPicker(isHost);
+    this._updateQuizSummaries();
+    this._applyThemeLabels(this.themeId);
+  }
+
+  /** 대기실 퀴즈 선택 — 방장은 변경 가능, 참가자는 방장이 고른 세트를 보기만 한다 */
+  _renderLobbyQuizPicker(isHost) {
+    const container = this.el.lobbyQuizPicker;
+    if (!container) return;
+    const sets = this.game._quizSets || [];
+    if (isHost) {
+      renderQuizPicker(container, { sets, selection: this._lobbySelection }, (sel) => {
+        this._lobbySelection = sel;
+        this.game.setQuizSelection(sel);
+        this._updateQuizSummaries();
+        room.setQuizSets(sel).catch(() => {});
+      });
+    } else {
+      const meta = this.lastSnap?.meta || {};
+      const sel = {
+        includeBase: meta.includeBaseQuiz !== false,
+        setIds: Array.isArray(meta.quizSetIds) ? meta.quizSetIds : [],
+      };
+      renderQuizPicker(container, { sets, selection: sel }, null);
+      container.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    }
   }
 
   _onSnapshot(snap) {
@@ -364,6 +515,37 @@ export class LobbyController {
     const players = snap.players || {};
     const list = Object.entries(players).map(([uid, p]) => ({ uid, ...p }));
     const myUid = room.user?.uid;
+
+    // 진행 중 퀴즈 라운드·맵·퀴즈 세트를 게임에 반영 (테마·퀴즈 동기화의 입구)
+    this.game.applyRoomMeta(meta);
+
+    // 맵·퀴즈 세트 라벨/선택 상태를 방장·참가자 모두에게 동기화
+    if (meta.mapId && meta.mapId !== this.themeId) {
+      this.game.applyTheme(meta.mapId, { persist: false });
+      this._applyThemeLabels(meta.mapId);
+    }
+    if (this.el.lobbyMapSelect && meta.mapId && this.el.lobbyMapSelect.value !== meta.mapId) {
+      this.el.lobbyMapSelect.value = meta.mapId;
+    }
+    if (room.roomCode) {
+      const metaSel = {
+        includeBase: meta.includeBaseQuiz !== false,
+        setIds: Array.isArray(meta.quizSetIds) ? meta.quizSetIds : [],
+      };
+      const mine = this.game._quizSelection;
+      const same = metaSel.includeBase === mine.includeBase
+        && JSON.stringify(metaSel.setIds) === JSON.stringify(mine.setIds);
+      if (!same) this.game.setQuizSelection(metaSel);
+      this._updateQuizSummaries();
+      if (!room.isHost && !this.activeMatch) {
+        // 참가자 화면: 방장이 고른 세트가 바뀔 때만 다시 그린다(스냅샷 8Hz 폭주 방지)
+        const sig = JSON.stringify(metaSel);
+        if (sig !== this._lastRenderedQuizSig) {
+          this._lastRenderedQuizSig = sig;
+          this._renderLobbyQuizPicker(false);
+        }
+      }
+    }
 
     // 경기 중이거나 대기실이 화면에 없으면 20칸 그리드를 다시 그리지 않는다 (초당 수십 번 innerHTML 방지)
     const lobbyVisible = this.el.lobbyScreen && !this.el.lobbyScreen.hidden && !this.activeMatch;
@@ -411,6 +593,9 @@ export class LobbyController {
         myUid,
         players,
         gridOrder: meta.gridOrder || null,
+        mapId: meta.mapId || 'morning-grace',
+        quizSetIds: Array.isArray(meta.quizSetIds) ? meta.quizSetIds : [],
+        includeBaseQuiz: meta.includeBaseQuiz !== false,
       });
     } else if (meta.state === 'paused' && this.activeMatch) {
       this.game.togglePause(true);

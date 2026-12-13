@@ -107,17 +107,36 @@
       <!-- 토스트 -->
       <div class="toast" id="toast"></div>
 
-      <!-- 완주 대기 / 다른 선수 관전 바 -->
+      <!-- 완주 후 / 운영자 관전 바 -->
       <div class="spectate-bar" id="spectate-bar" hidden>
-        <div class="spectate-info">
-          <span id="spectate-status">🏁 완주 완료! 다른 레이서들이 들어오는 중...</span>
-          <strong id="spectate-target">내 차 대기 중</strong>
+        <div class="spectate-head">
+          <span class="spectate-live"><i></i>SPECTATE</span>
+          <strong id="spectate-target">관전 준비</strong>
+          <span class="spectate-status" id="spectate-status">0/0명 완주</span>
+        </div>
+        <div class="spectate-stats">
+          <span>순위 <b id="spec-rank">-</b></span>
+          <span>LAP <b id="spec-lap">-</b></span>
+          <span>속도 <b id="spec-speed">-</b></span>
+          <span>연속 <b id="spec-streak">-</b></span>
+          <span>아이템 <b id="spec-items">-</b></span>
         </div>
         <div class="spectate-btns">
-          <button type="button" id="btn-spec-prev">◀ 이전 선수</button>
+          <button type="button" id="btn-spec-prev">◀ 이전</button>
           <button type="button" id="btn-spec-me">내 차</button>
-          <button type="button" id="btn-spec-next">다음 선수 ▶</button>
+          <button type="button" id="btn-spec-next">다음 ▶</button>
+          <button type="button" id="btn-spec-auto">선두 추적</button>
+          <span class="spectate-cams">
+            <button type="button" data-cam="chase">추격</button>
+            <button type="button" data-cam="drone">조감</button>
+            <button type="button" data-cam="side">시네마</button>
+          </span>
+          <span class="operator-bar" id="spectate-host-controls" hidden>
+            <button type="button" id="btn-spec-pause">일시정지</button>
+            <button type="button" id="btn-spec-end">강제 종료</button>
+          </span>
         </div>
+        <div class="spectate-roster" id="spectate-roster"></div>
       </div>
 
       <!-- 1등 슬로우모션 리플레이 시네마 레터박스 + REPLAY >> 배너 -->
@@ -147,9 +166,9 @@
     <div class="screen start-screen" id="start-screen">
       <div class="start-glow" aria-hidden="true"></div>
       <header class="title-block">
-        <p class="eyebrow">BIBLE QUIZ RACING · MORNING GRACE CIRCUIT</p>
+        <p class="eyebrow" id="title-circuit">BIBLE QUIZ RACING · MORNING GRACE CIRCUIT</p>
         <h1 class="game-title">성경 퀴즈<span>레이싱</span></h1>
-        <p class="game-sub">아침 성경 동산 서킷 · 3바퀴 · 폭탄 퀴즈를 피해라</p>
+        <p class="game-sub" id="game-sub">아침 성경 동산 서킷 · 3바퀴 · 폭탄 퀴즈를 피해라</p>
       </header>
 
       <div class="start-card">
@@ -163,6 +182,21 @@
             <strong id="custom-summary-text">동글 클래식 · 헬멧 레이서 · 없음</strong>
           </div>
           <button type="button" class="btn-open-custom" id="btn-open-custom">🎨 커스터마이징</button>
+        </div>
+
+        <div class="launch-options">
+          <section class="opt-block">
+            <div class="opt-head"><span>맵 테마</span><b id="theme-current">🌿 아침 은혜 동산</b></div>
+            <div class="theme-options" id="theme-options"></div>
+          </section>
+          <section class="opt-block">
+            <div class="opt-head"><span>퀴즈 세트 · 싱글</span><b id="single-quiz-summary">기본 성경 퀴즈</b></div>
+            <div class="quiz-picker" id="single-quiz-picker"></div>
+            <div class="quiz-picker-actions">
+              <button type="button" class="btn-mini" id="btn-quiz-refresh">세트 불러오기</button>
+              <button type="button" class="btn-mini btn-quiz-studio" id="btn-quiz-studio" hidden>📚 퀴즈 만들기</button>
+            </div>
+          </section>
         </div>
 
         <button class="btn-start" id="btn-start">
@@ -259,6 +293,8 @@
             <h2>대기실 · 방 코드 <strong id="lobby-code">------</strong></h2>
           </div>
           <div class="lobby-head-right">
+            <span id="lobby-map-name" class="lobby-map-name">🌿 아침 은혜 동산</span>
+            <span id="lobby-quiz-name" class="lobby-quiz-name">기본 성경 퀴즈</span>
             <span id="lobby-count">0 / 20명</span>
             <button class="btn-mini" id="btn-lobby-leave">나가기</button>
           </div>
@@ -278,12 +314,22 @@
         </div>
 
         <div class="lobby-foot" id="lobby-host-controls" hidden>
+          <div class="host-options">
+            <label class="host-opt">
+              <span>맵 테마</span>
+              <select id="lobby-map-select"></select>
+            </label>
+            <div class="host-opt host-opt-quiz">
+              <span>출제 퀴즈 세트 <b id="lobby-quiz-summary">기본 성경 퀴즈</b></span>
+              <div class="quiz-picker" id="lobby-quiz-picker"></div>
+            </div>
+          </div>
           <div class="host-bar">
             <button class="btn-start" id="btn-host-start"><span>경기 시작 (관전 모드)</span><i>▶</i></button>
             <button class="btn-mini" id="btn-host-pause">일시정지</button>
             <button class="btn-mini" id="btn-host-end">강제 종료</button>
           </div>
-          <p class="lobby-hint">운영자는 경기에 직접 참가하지 않고 실시간 순위·진행을 관리합니다.</p>
+          <p class="lobby-hint">운영자는 트랙에 차를 두지 않고, 완주 후 관전과 같은 시점으로 경기를 지켜봅니다.</p>
         </div>
       </div>
     </div>
@@ -318,6 +364,48 @@
         </table>
         <div class="result-actions">
           <button class="btn-start" id="btn-again"><span>다시 도전</span><i>↻</i></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───────────────────────── 운영자: 퀴즈 세트 만들기 ───────────────────────── -->
+    <div class="screen quiz-studio" id="quiz-studio" hidden>
+      <div class="studio-card">
+        <header class="studio-head">
+          <div>
+            <p class="eyebrow">OPERATOR ONLY · 2026h320@ya.or.kr</p>
+            <h2>📚 퀴즈 세트 만들기</h2>
+          </div>
+          <button type="button" class="btn-mini" id="btn-studio-close">닫기</button>
+        </header>
+        <div class="studio-body">
+          <aside class="studio-sets">
+            <div class="studio-set-new">
+              <input id="studio-set-name" type="text" placeholder="새 세트 이름" maxlength="40" />
+              <button type="button" class="btn-mini" id="btn-studio-new">새 세트</button>
+            </div>
+            <div class="studio-set-list" id="studio-set-list"></div>
+            <div class="studio-sets-foot">
+              <button type="button" class="btn-mini" id="btn-studio-save">💾 저장</button>
+              <button type="button" class="btn-mini" id="btn-studio-duplicate">복제</button>
+              <button type="button" class="btn-mini btn-danger" id="btn-studio-delete">삭제</button>
+            </div>
+          </aside>
+          <section class="studio-editor">
+            <div class="studio-tools">
+              <button type="button" class="btn-mini" id="btn-studio-add">+ 문항 추가</button>
+              <button type="button" class="btn-mini" id="btn-studio-import-base">기본 퀴즈 불러오기</button>
+              <span class="studio-count" id="studio-count">0문항</span>
+            </div>
+            <div class="studio-questions" id="studio-questions"></div>
+            <details class="studio-bulk">
+              <summary>일괄 붙여넣기</summary>
+              <p>형식: <code>질문 | 보기1 | 보기2 | 보기3 | 보기4 | 정답(1~4) | 해설(선택)</code></p>
+              <textarea id="studio-bulk-text" rows="5" placeholder="질문 | 보기1 | 보기2 | 보기3 | 보기4 | 2 | 해설"></textarea>
+              <button type="button" class="btn-mini" id="btn-studio-bulk-add">붙여넣은 문항 추가</button>
+            </details>
+            <p class="studio-status" id="studio-status"></p>
+          </section>
         </div>
       </div>
     </div>

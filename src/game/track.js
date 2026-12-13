@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { CONFIG, PALETTE } from '../config/gameConfig.js';
 import { asphaltTexture, curbTexture, checkerTexture, bannerTexture, arrowTexture, toonGradient } from './textures.js';
+import { getTheme } from './themes.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -47,8 +48,9 @@ const CONTROL_POINTS = RAW_CONTROL_POINTS.map(([x, y, z]) => [x * TRACK_SCALE, y
 // 갈림길 없음 — 처음부터 끝까지 단일 5차선 트랙
 
 export class Track {
-  constructor(scene) {
+  constructor(scene, theme = getTheme()) {
     this.scene = scene;
+    this.theme = theme;
     this.group = new THREE.Group();
     this.group.name = 'track';
     scene.add(this.group);
@@ -284,7 +286,7 @@ export class Track {
     asphalt.repeat.set(4, 170);
     const roadMat = new THREE.MeshToonMaterial({
       map: asphalt,
-      color: 0xffffff,
+      color: this.theme.road?.tint ?? 0xffffff,
       gradientMap: grad,
     });
     const roadGeo = this._ribbon({ latA: half, latB: -half, yA: 0.02, yB: 0.02, vTiles: 1 });
@@ -294,7 +296,7 @@ export class Track {
     this.group.add(road);
     // 어깨(도로 바깥쪽 밝은 잔디/흙 경계)
     const shoulderMat = new THREE.MeshToonMaterial({
-      color: 0x6dd45a,
+      color: this.theme.road?.shoulder ?? 0x6dd45a,
       gradientMap: grad,
     });
     for (const sign of [1, -1]) {
@@ -310,7 +312,7 @@ export class Track {
     }
 
     // 도로 가장자리 측면(아래로 살짝) — 비어 보이는 구멍 방지
-    const edgeMat = new THREE.MeshToonMaterial({ color: 0x58ba48, gradientMap: grad });
+    const edgeMat = new THREE.MeshToonMaterial({ color: this.theme.road?.edge ?? 0x58ba48, gradientMap: grad });
     for (const sign of [1, -1]) {
       const g = this._ribbon({
         latA: sign * half,
@@ -325,7 +327,7 @@ export class Track {
   // ── 연석 ───────────────────────────────────────────────────
   _buildCurbsAndGlow() {
     const half = this.halfWidth;
-    const curb = curbTexture();
+    const curb = curbTexture(this.theme.curb?.a, this.theme.curb?.b);
     curb.repeat.set(1, 500);
     const curbMat = new THREE.MeshToonMaterial({
       map: curb,
@@ -451,10 +453,10 @@ export class Track {
 
   _buildRails() {
     const grad = toonGradient();
-    const fenceMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad, side: THREE.DoubleSide });
-    const stripeMat = new THREE.MeshToonMaterial({ color: 0xffc947, gradientMap: grad, side: THREE.DoubleSide });
+    const fenceMat = new THREE.MeshToonMaterial({ color: this.theme.rails?.base ?? 0xffffff, gradientMap: grad, side: THREE.DoubleSide });
+    const stripeMat = new THREE.MeshToonMaterial({ color: this.theme.rails?.stripe ?? 0xffc947, gradientMap: grad, side: THREE.DoubleSide });
     const postGeo = new THREE.CylinderGeometry(0.24, 0.26, 1.45, 10);
-    const postMat = new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: grad });
+    const postMat = new THREE.MeshToonMaterial({ color: this.theme.rails?.post ?? 0x38bdf8, gradientMap: grad });
 
     for (const sign of [1, -1]) {
       // 아래쪽 하얀 쿠션 벽
@@ -699,5 +701,17 @@ export class Track {
       pts.push(this.worldToMap(s.p.x, s.p.z));
     }
     return pts;
+  }
+
+  /** 테마 교체 시 이전 트랙의 GPU 자원을 정리한다(공유 텍스처는 재사용) */
+  dispose() {
+    this.group.traverse((o) => {
+      o.geometry?.dispose?.();
+      const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      for (const m of mats) m.dispose?.();
+    });
+    this.scene.remove(this.group);
+    this.boostPads = [];
+    this.samples = [];
   }
 }

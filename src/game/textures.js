@@ -37,11 +37,14 @@ export function toonGradient() {
   return tex;
 }
 
-/** 카툰 트랙 도로: 밝고 산뜻한 라이트 슬레이트 */
-export function asphaltTexture() {
+/** 카툰 트랙 도로: 밝고 산뜻한 라이트 슬레이트 (테마별 base 색으로 틴트) */
+const _asphaltCache = new Map();
+export function asphaltTexture(base = '#738299') {
+  const key = String(base);
+  if (_asphaltCache.has(key)) return _asphaltCache.get(key);
   const c = canvas(512, 512);
   const g = c.getContext('2d');
-  g.fillStyle = '#738299';
+  g.fillStyle = key;
   g.fillRect(0, 0, 512, 512);
 
   // 부드러운 카툰 점박이 질감만 살짝
@@ -51,18 +54,25 @@ export function asphaltTexture() {
     const s = 2 + Math.random() * 2.5;
     g.fillRect(Math.random() * 512, Math.random() * 512, s, s);
   }
-  return finish(c, { repeat: [1, 90] });
+  const tex = finish(c, { repeat: [1, 90] });
+  _asphaltCache.set(key, tex);
+  return tex;
 }
 
-/** 연석: 상쾌한 하늘색/하얀색 블록 (길이 방향 반복) */
-export function curbTexture() {
+/** 연석: 테마별 두 색 블록 (길이 방향 반복) */
+const _curbCache = new Map();
+export function curbTexture(a = '#48bdf8', b = '#ffffff') {
+  const key = `${a}|${b}`;
+  if (_curbCache.has(key)) return _curbCache.get(key);
   const c = canvas(64, 64);
   const g = c.getContext('2d');
-  g.fillStyle = '#ffffff';
+  g.fillStyle = b;
   g.fillRect(0, 0, 64, 64);
-  g.fillStyle = '#48bdf8';
+  g.fillStyle = a;
   g.fillRect(0, 0, 32, 64);
-  return finish(c, { repeat: [1, 220] });
+  const tex = finish(c, { repeat: [1, 220] });
+  _curbCache.set(key, tex);
+  return tex;
 }
 
 /** 시작선 체커 */

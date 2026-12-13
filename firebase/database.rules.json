@@ -15,7 +15,21 @@
           "laps": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10" },
           "state": { ".validate": "newData.isString() && newData.val().matches(/^(lobby|ready|racing|paused|finished)$/)" },
           "startedAt": { ".validate": "newData.isNumber()" },
-          "serverNow": { ".write": false }
+          "serverNow": { ".write": false },
+          "quizSetIds": { ".validate": "newData.isArray() && newData.val().length <= 30" },
+          "includeBaseQuiz": { ".validate": "newData.isBoolean()" },
+          "gridOrder": { ".validate": "newData.isObject()" },
+          "quiz": {
+            "id": { ".validate": "newData.isString() && newData.val().length <= 48" },
+            "key": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "seq": { ".validate": "newData.isNumber()" },
+            "problemId": { ".validate": "newData.isNumber()" },
+            "choiceOrder": { ".validate": "newData.isArray() && newData.val().length <= 6" },
+            "q": { ".validate": "newData.isString() && newData.val().length <= 180" },
+            "choices": { ".validate": "newData.isArray() && newData.val().length <= 6" },
+            "startedAt": { ".validate": "newData.isNumber()" },
+            "endsAt": { ".validate": "newData.isNumber()" }
+          }
         },
 
         "players": {
@@ -95,6 +109,28 @@
             "correct": { ".validate": "newData.isNumber() && newData.val() >= 0" },
             "total": { ".validate": "newData.isNumber() && newData.val() >= 0" },
             "rank": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 20" }
+          }
+        }
+      }
+    },
+
+    "quizSets": {
+      ".read": "auth != null",
+      "$setId": {
+        ".write": "auth != null && auth.token.email == '2026h320@ya.or.kr'",
+        ".validate": "newData.hasChildren(['name', 'questions'])",
+        "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+        "ownerUid": { ".validate": "newData.isString() && newData.val().length <= 64" },
+        "updatedAt": { ".validate": "newData.isNumber()" },
+        "questions": {
+          "$qid": {
+            ".validate": "newData.hasChildren(['q', 'choices', 'answer'])",
+            "q": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 180" },
+            "choices": {
+              "$cid": { ".validate": "newData.isString() && newData.val().length <= 90" }
+            },
+            "answer": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3" },
+            "explanation": { ".validate": "newData.isString() && newData.val().length <= 240" }
           }
         }
       }
