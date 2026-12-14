@@ -18,9 +18,9 @@ import {
   serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js';
 import { getFirebase, firebaseEnabled } from '../config/firebase.js';
+import { isOperatorEmail, OPERATOR_LABEL } from '../config/operators.js';
 
 const ALLOWED_DOMAIN = '@ya.or.kr';
-const ADMIN_EMAIL = '2026h320@ya.or.kr';
 
 // ── 서버 시각 보정 ─────────────────────────────────────────────
 // Firebase 의 /.info/serverTimeOffset(ms) 를 구독해 두면, 클라이언트 PC·폰의 시계가
@@ -77,8 +77,9 @@ export class RoomClient {
     return firebaseEnabled;
   }
 
+  /** 운영자 계정 여부 — 목록은 `src/config/operators.js`(단일 출처)가 기준 */
   isAdmin() {
-    return String(this.user?.email || '').trim().toLowerCase() === ADMIN_EMAIL;
+    return isOperatorEmail(this.user?.email);
   }
 
   onAuth(cb, onDenied = null) {
@@ -129,10 +130,10 @@ export class RoomClient {
     this.user = null;
   }
 
-  /** 운영자(2026h320@ya.or.kr 전용)로 새 방 생성 — 운영자는 경기에 참가하지 않음 */
+  /** 운영자 계정으로 새 방 생성 — 운영자는 경기에 참가하지 않음 */
   async createRoom({ laps = 3, mapId = 'morning-grace', quizSetIds = null, includeBaseQuiz = true } = {}) {
     if (!this.user) throw new Error('먼저 Google 로그인이 필요합니다.');
-    if (!this.isAdmin()) throw new Error('방 만들기(운영자 역할)는 2026h320@ya.or.kr 계정만 가능합니다.');
+    if (!this.isAdmin()) throw new Error(`방 만들기(운영자 역할)는 운영자 계정(${OPERATOR_LABEL})만 가능합니다.`);
     const { db } = getFirebase();
     startServerClock(db);
     const code = randomRoomCode();
@@ -310,7 +311,7 @@ export class RoomClient {
   /** 운영자만 저장 가능(보안 규칙으로 강제) */
   async saveQuizSet({ id = '', name, questions }) {
     if (!this.user) throw new Error('먼저 Google 로그인이 필요합니다.');
-    if (!this.isAdmin()) throw new Error('퀴즈 세트 저장은 운영자(2026h320@ya.or.kr)만 가능합니다.');
+    if (!this.isAdmin()) throw new Error(`퀴즈 세트 저장은 운영자 계정(${OPERATOR_LABEL})만 가능합니다.`);
     const { db } = getFirebase();
     let setId = String(id || '').trim();
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(setId)) setId = push(ref(db, 'quizSets')).key;

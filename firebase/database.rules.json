@@ -117,7 +117,7 @@
     "quizSets": {
       ".read": "auth != null",
       "$setId": {
-        ".write": "auth != null && auth.token.email == '2026h320@ya.or.kr'",
+        ".write": "auth != null && (auth.token.email == '2026h320@ya.or.kr' || auth.token.email == '2026h117@ya.or.kr')",
         ".validate": "newData.hasChildren(['name', 'questions'])",
         "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
         "ownerUid": { ".validate": "newData.isString() && newData.val().length <= 64" },
