@@ -42,6 +42,16 @@
 3. **외부 무료 서버(예: Cloudflare Workers 무료 티어)**
    - Functions 없이 서버 판정만 분리. 다만 운영 계정·도메인이 하나 더 늘어난다.
 
+## 콘솔 게시 상태 (2026-12-15)
+
+- 콘솔에 실제로 게시된 규칙은 **`rooms`(meta·players·events·results) + `quizSets`** 입니다.
+  `quizSets`(운영자 계정 2개 쓰기) 규칙은 2026-12-15에 게시했고, 규칙 플레이그라운드에서
+  `2026h320@ya.or.kr`·`2026h117@ya.or.kr` 쓰기 **허용**, `2026h118@ya.or.kr` 쓰기 **거부**를 확인했습니다.
+- 이 파일에 있는 나머지 부분(`rooms/{code}/quiz`·`answers`·`items`, `meta`의 `quizSetIds`·`gridOrder`·`quiz` 검증)은
+  아직 콘솔에 게시되지 않았습니다. 그 경로의 읽기/쓰기를 열어야 할 때만 사용자 확인 후 붙여 넣으세요.
+- 운영자 계정 목록의 단일 출처는 `src/config/operators.js` 입니다. 계정을 추가·삭제하면
+  이 파일의 `quizSets.$setId..write` 이메일 조건도 같이 고치고 콘솔에 다시 게시해야 합니다.
+
 ## 콘솔에 적용하는 방법
 
 1. https://console.firebase.google.com/project/bible-quiz-racing/database/bible-quiz-racing/rules

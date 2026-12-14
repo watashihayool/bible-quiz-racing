@@ -184,7 +184,7 @@ projects/bible-quiz-racing/
 - 세트 이름 + 문항(질문·보기 4개·정답 1~4·해설)을 추가/수정/삭제/순서변경하고 저장합니다. 기본 성경 퀴즈 불러오기, 복제, 일괄 붙여넣기(`질문 | 보기1 | 보기2 | 보기3 | 보기4 | 정답 | 해설`)도 지원합니다.
 - 저장소는 Realtime Database `/quizSets/{setId}` 이며, 보안 규칙으로 **운영자 이메일(2개)** 만 쓰기, 로그인 사용자는 읽기 가능입니다.
 - 방 만들기·대기실·싱글 연습에서 `기본 성경 퀴즈` + 저장된 세트를 복수 선택할 수 있고, 선택한 세트의 문항을 중복 없이 섞어 출제합니다(모두 소진 시 다시 섞음).
-- **주의**: `firebase/database.rules.json` 에 `quizSets` 규칙이 추가되었습니다. Firebase 콘솔(Realtime Database → 규칙)에 **다시 게시해야** 세트 저장/불러오기가 동작합니다. 게시 전에는 기본 성경 퀴즈로만 진행됩니다.
+- **주의**: `firebase/database.rules.json` 의 `quizSets` 규칙(운영자 2계정 쓰기)은 2026-12-15 Firebase 콘솔에 **게시 완료**했습니다. 같은 파일의 나머지 규칙(`rooms/{code}/quiz`·`answers`·`items` 등)은 아직 콘솔에 게시되지 않았습니다 — 자세한 상태는 `firebase/database.rules.notes.md` 참고.
 - `/rooms/{code}/answers/{uid}/{quizId}` 에 제출한 선택지만 기록합니다(규칙에 이미 허용됨).
 
 ### 4) 관전 시스템 (운영자·완주 후 공통)
