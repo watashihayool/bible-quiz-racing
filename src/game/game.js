@@ -134,7 +134,10 @@ export class Game {
     this._menuDragging = false;
     this._menuLastX = 0;
     this.isMultiplayer = false;
-    this.isHostSpectator = false;
+    // isSpectator: 이번 경기에 차를 두지 않고 관전만 한다(운영자가 '관전 모드'를 고른 경우)
+    // isHostOperator: 방장(운영자) 권한 보유 — 참가 중에도 퀴즈 발행·일시정지·강제 종료를 할 수 있다
+    this.isSpectator = false;
+    this.isHostOperator = false;
     this.remoteCars = new Map();
     this._netSyncT = 0;
 
@@ -234,7 +237,7 @@ export class Game {
     this._syncRoundId = null;
     this._syncRoundStartedAt = null;
     this.car.reset(this._spawnLateral ?? 0, this._spawnRow ?? 0);
-    if (this.isHostSpectator) this.car.group.visible = false; // 운영자는 트랙에 차를 두지 않는다
+    if (this.isSpectator) this.car.group.visible = false; // 관전 전용이면 트랙에 내 차를 두지 않는다
     this.car.finishedAt = null;
     this.items.reset();
     this.podium.hide();
@@ -250,7 +253,9 @@ export class Game {
     this._spectateMode = 'none';
     this._spectateAuto = false;
     this._spectateBarVisible = false;
+    this._quizSyncWarned = false;
     this._showSpectateBar(false);
+    this._showOperatorFloat(false);
     this.hud.setSpectatorMode?.(false);
     this._showReplayBanner(false);
     this._slipstreamT = 0;
@@ -288,16 +293,28 @@ export class Game {
     this.startCountdown();
   }
 
-  togglePause(force = null) {
+  /**
+   * 일시정지 토글.
+   * · 홈·ESC 등 사용자가 누른 경우: 멀티플레이 방장이면 방 전체를 멈춘다(서버 meta 를 통해 전원 반영).
+   * · `fromRoom: true` 는 방 스냅샷을 그대로 로컬에 적용하는 경로이므로 다시 서버로 보내지 않는다.
+   */
+  togglePause(force = null, { fromRoom = false } = {}) {
+    if (!fromRoom && this.isMultiplayer && this.isHostOperator) {
+      const wantPaused = force === null ? this.state !== 'paused' : !!force;
+      if (wantPaused === (this.state === 'paused')) return; // 이미 그 상태
+      if (wantPaused) room.clearQuizRound().catch(() => {});
+      room.hostCommand({ type: wantPaused ? 'pause' : 'resume' }).catch(() => {});
+      return;
+    }
     if (this.state === 'racing' && force !== false) {
       this.state = 'paused';
       this.hud.showPause(true);
       this.audio.updateEngine(0, false, false);
-      if (this.isHostSpectator) room.clearQuizRound().catch(() => {});
+      if (this.isHostOperator) room.clearQuizRound().catch(() => {});
     } else if (this.state === 'paused' && force !== true) {
       this.state = 'racing';
       this.hud.showPause(false);
-      if (this._quizMode === 'sync' && this.isHostSpectator) {
+      if (this._quizMode === 'sync' && this.isHostOperator) {
         this.hostQuiz.start(serverNow()); // 일시정지 뒤에는 격자를 새로 연다
       }
     }
@@ -329,7 +346,7 @@ export class Game {
   answerQuiz(index) {
     if (this.state !== 'racing') return;
     if (this._quizMode === 'sync') {
-      if (this.isHostSpectator) return; // 운영자는 답하지 않는다
+      if (this.isSpectator) return; // 관전 전용(차 없음)이면 답하지 않는다
       const sync = this.syncQuiz;
       if (!sync.active) return;
       const result = sync.submit(index, serverNow());
@@ -439,7 +456,7 @@ export class Game {
     }
     const correctText = e.correct ? '정답! 아이템 지급' : e.reason === 'timeout' ? '시간 초과 — 폭발!' : '오답 — 폭발!';
     this.hud.setQuizSlot(correctText, 0, !e.correct);
-    if (this.isHostSpectator) return; // 운영자는 경기 참가자가 아니다
+    if (this.isSpectator) return; // 관전자는 경기 참가자가 아니다
     if (e.correct) {
       this._applyStreakBonus(e.streak);
       const type = ITEM_KEYS[Math.floor(Math.random() * ITEM_KEYS.length)];
@@ -491,12 +508,17 @@ export class Game {
     }
     sync.tick(now);
 
-    if (this.isHostSpectator && this.state === 'racing') {
+    if (this.isHostOperator && this.state === 'racing') {
       const round = this.hostQuiz.due(now);
       if (round) {
         room.publishQuizRound(round).catch((err) => {
           this._quizSyncError = String(err?.message || err);
           this.hud.setQuizSlot('퀴즈 동기화 오류 — 다음 문제로 넘어갑니다', 0, false);
+          // 원인을 한 번만 크게 알린다(대개 Realtime Database 규칙 미게시 → 쓰기 거부)
+          if (!this._quizSyncWarned) {
+            this._quizSyncWarned = true;
+            this.hud.showToast('퀴즈를 DB에 올리지 못했습니다 — Realtime Database 규칙 게시를 확인하세요', 'warn', 6000);
+          }
         });
       }
     }
@@ -547,10 +569,10 @@ export class Game {
         this.hud.hideCountdown();
         if (this._quizMode === 'sync') {
           this.hostQuiz.reset();
-          if (this.isHostSpectator) {
-            this.hostQuiz.start(serverNow());
-            this._beginOperatorSpectate();
-          }
+          if (this.isHostOperator) this.hostQuiz.start(serverNow());
+          if (this.isSpectator) this._beginOperatorSpectate();
+          // 직접 참가하는 운영자: 경기 중에도 일시정지·강제 종료를 할 수 있는 미니 바
+          this._showOperatorFloat(this.isMultiplayer && this.isHostOperator && !this.isSpectator);
         } else {
           this.quiz.start(0);
         }
@@ -587,7 +609,7 @@ export class Game {
     if (racing || waiting) this.raceTime += dt;
 
     if (racing) {
-      if (this.isHostSpectator) {
+      if (this.isSpectator) {
         // 운영자(관전자)는 트랙에 차를 두지 않는다 — 완주 후 관전과 같은 카메라만 움직인다
       } else {
         const input = { steer: this.input.steer };
@@ -600,7 +622,7 @@ export class Game {
       this.car.update(dt, { steer: 0 }, false);
     }
 
-    if (racing && !this.isHostSpectator) {
+    if (racing && !this.isSpectator) {
       this._resolveCarCollisions(dt);
       this._updateBoostPads(dt);
       this._updateSlipstream(dt);
@@ -657,8 +679,8 @@ export class Game {
 
     // 카메라 (관전 중이면 선택된 선수 카메라, 아니면 내 차)
     const speedRatio = this.car.speed / CONFIG.cruiseSpeed;
-    const spectating = this._spectateMode !== 'none' && (this._spectateBarVisible || this.isHostSpectator);
-    if ((waiting || this.isHostSpectator) && spectating) {
+    const spectating = this._spectateMode !== 'none' && (this._spectateBarVisible || this.isSpectator);
+    if ((waiting || this.isSpectator) && spectating) {
       this._updateSpectateCamera(dt);
     } else {
       this.cameraRig.update(dt, speedRatio);
@@ -671,7 +693,7 @@ export class Game {
       if (this._checkAllFinished() || this._waitTimeoutT > 24) {
         this._startSlowmoReplay();
       }
-    } else if (this.isHostSpectator && racing) {
+    } else if (this.isSpectator && racing) {
       this._updateSpectateStatus();
     }
 
@@ -689,10 +711,10 @@ export class Game {
       this.hud.setQuizSlot(`다음 퀴즈까지 ${Math.ceil(remain)}초`, 1 - Math.min(1, remain / CONFIG.quizInterval), false);
     }
     // 엔진음
-    this.audio.updateEngine(speedRatio, this.car.isBoosting, racing && this.car.stunTimer <= 0 && !this.isHostSpectator);
+    this.audio.updateEngine(speedRatio, this.car.isBoosting, racing && this.car.stunTimer <= 0 && !this.isSpectator);
 
     // 온라인 멀티플레이 상태 전송 (8Hz · 변동분만 · 소수점 반올림으로 페이로드 축소)
-    if (racing && this.isMultiplayer && !this.isHostSpectator) {
+    if (racing && this.isMultiplayer && !this.isSpectator) {
       this._netSyncT += dt;
       this._slowSyncT = (this._slowSyncT || 0) + dt;
       if (this._netSyncT >= 0.125) {
@@ -752,7 +774,7 @@ export class Game {
   _racerEntries() {
     const laps = CONFIG.laps;
     const out = [];
-    if (!this.isHostSpectator) {
+    if (!this.isSpectator) {
       out.push({
         id: 'me',
         name: this.car.name,
@@ -802,7 +824,7 @@ export class Game {
   // ── 차체끼리 물리 충돌(범핑) ─────────────────────────────
   _resolveCarCollisions(dt) {
     if (this._bumpCooldown > 0) this._bumpCooldown -= dt;
-    if (!this.isMultiplayer || this.isHostSpectator || this.remoteCars.size === 0) return;
+    if (!this.isMultiplayer || this.isSpectator || this.remoteCars.size === 0) return;
 
     const minDist = 3.35;
     const minDist2 = minDist * minDist;
@@ -865,7 +887,7 @@ export class Game {
 
   // ── 슬립스트림 (앞차 뒤 추격 가속) ───────────────────────
   _updateSlipstream(dt) {
-    if (this.car.stunTimer > 0 || !this.isMultiplayer || this.isHostSpectator || this.remoteCars.size === 0) {
+    if (this.car.stunTimer > 0 || !this.isMultiplayer || this.isSpectator || this.remoteCars.size === 0) {
       this._slipstreamT = 0;
       return;
     }
@@ -895,9 +917,9 @@ export class Game {
     }
   }
 
-  /** 현재 레이스 참가자 수 (운영자 관전자는 제외) */
+  /** 현재 레이스 참가자 수 (관전 전용 운영자는 제외) */
   _racerTotal() {
-    if (this.isHostSpectator) return Math.max(0, this.remoteCars.size);
+    if (this.isSpectator) return Math.max(0, this.remoteCars.size);
     return Math.max(1, this._hudTotal || 1 + this.remoteCars.size);
   }
 
@@ -984,8 +1006,9 @@ export class Game {
 
     this.hud.hideQuiz();
     this.audio.updateEngine(0, false, false);
+    this._showOperatorFloat(false);
 
-    if (this.isMultiplayer && !this.isHostSpectator) {
+    if (this.isMultiplayer && !this.isSpectator) {
       room.sendState({
         lap: CONFIG.laps,
         progress: 0,
@@ -1023,6 +1046,9 @@ export class Game {
     on('btn-spec-auto', () => this._toggleAutoFollow());
     on('btn-spec-pause', () => this._operatorPauseToggle());
     on('btn-spec-end', () => this._operatorEndRace());
+    // 직접 참가하는 운영자용 미니 바 (경기 중 일시정지·강제 종료)
+    on('btn-op-pause', () => this._operatorPauseToggle());
+    on('btn-op-end', () => this._operatorEndRace());
     document.querySelectorAll('[data-cam]').forEach((btn) => {
       btn.addEventListener('click', () => this._setSpectateCam(btn.dataset.cam));
     });
@@ -1069,6 +1095,13 @@ export class Game {
     window.addEventListener('pointerup', onUp);
   }
 
+  /** 직접 참가하는 운영자의 미니 제어 바 (경기 중 일시정지·강제 종료) */
+  _showOperatorFloat(show) {
+    const el = document.getElementById('op-float');
+    if (!el) return;
+    el.hidden = !show;
+  }
+
   _showSpectateBar(show, { operator = false } = {}) {
     const bar = document.getElementById('spectate-bar');
     this._spectateBarVisible = !!show;
@@ -1078,7 +1111,7 @@ export class Game {
     const hostControls = document.getElementById('spectate-host-controls');
     if (hostControls) hostControls.hidden = !operator;
     const meBtn = document.getElementById('btn-spec-me');
-    if (meBtn) meBtn.hidden = !!this.isHostSpectator;
+    if (meBtn) meBtn.hidden = !!this.isSpectator;
   }
 
   _showReplayBanner(show, winnerName = '', cutText = '') {
@@ -1093,10 +1126,10 @@ export class Game {
     if (cutEl) cutEl.textContent = cutText || '';
   }
 
-  /** 관전 가능한 대상 — 순위 순서(운영자는 참가자 목록만) */
+  /** 관전 가능한 대상 — 순위 순서(관전 전용이면 참가자 목록만) */
   _watchList() {
     const list = [];
-    if (!this.isHostSpectator) {
+    if (!this.isSpectator) {
       list.push({ id: 'me', name: this.car.name, car: this.car, me: true, color: this.car.cssColor });
     }
     for (const [uid, rc] of this.remoteCars) {
@@ -1144,7 +1177,7 @@ export class Game {
   }
 
   _watchMe() {
-    if (this.isHostSpectator) return;
+    if (this.isSpectator) return;
     const list = this._watchList();
     const idx = list.findIndex((w) => w.me);
     this._spectateAuto = false;
@@ -1179,26 +1212,26 @@ export class Game {
   }
 
   _operatorPauseToggle() {
-    if (!this.isHostSpectator) return;
+    if (!this.isHostOperator) return;
     const type = this.state === 'paused' ? 'resume' : 'pause';
     room.hostCommand({ type }).catch(() => {});
     if (type === 'pause') room.clearQuizRound().catch(() => {});
   }
 
   _operatorEndRace() {
-    if (!this.isHostSpectator) return;
+    if (!this.isHostOperator) return;
     room.clearQuizRound().catch(() => {});
     room.hostCommand({ type: 'end' }).catch(() => {});
   }
 
-  /** 운영자 관전 시작 — 차 없이 완주 후 관전과 같은 카메라/HUD */
+  /** 운영자 관전 시작 — 차 없이 완주 후 관전과 같은 카메라/HUD (직접 참가 모드에서는 호출되지 않는다) */
   _beginOperatorSpectate() {
     this._spectateMode = 'operator';
     this._spectateAuto = true;
     this._spectateIndex = -1;
     this._spectateCam = 'drone';
     this._spectateRosterT = 0;
-    // 운영자는 출발 그리드·순위·시상대에 포함되지 않는다: 트랙의 내 차를 완전히 숨긴다
+    // 관전 전용이면 출발 그리드·순위·시상대에 포함되지 않는다: 트랙의 내 차를 완전히 숨긴다
     if (this.car) {
       this.car.group.visible = false;
       this.car.speed = 0;
@@ -1206,6 +1239,7 @@ export class Game {
       this.car.stunTimer = 0;
     }
     this._showSpectateBar(true, { operator: true });
+    this._showOperatorFloat(false);
     this._setSpectateAutoButton();
     this._setSpectateCamButtonsOnly();
     this.hud.setSpectatorMode?.(true);
@@ -1218,7 +1252,7 @@ export class Game {
     this._spectateIndex = -1;
     this._spectateCam = 'chase';
     this._spectateRosterT = 0;
-    this._showSpectateBar(true, { operator: false });
+    this._showSpectateBar(true, { operator: this.isHostOperator });
     this._setSpectateAutoButton();
     this._setSpectateCamButtonsOnly();
     this.hud.setSpectatorMode?.(true);
@@ -1246,7 +1280,7 @@ export class Game {
     const list = this._watchList();
     const target = this._currentWatch();
     const rankMap = new Map(this._standings.map((r) => [r.id, r.rank]));
-    const total = Math.max(1, this.isHostSpectator ? this.remoteCars.size : this._racerTotal());
+    const total = Math.max(1, this.isSpectator ? this.remoteCars.size : this._racerTotal());
     const done = this._standings.filter((r) => r.finished).length;
 
     const statusEl = document.getElementById('spectate-status');
@@ -1332,7 +1366,7 @@ export class Game {
   }
 
   _checkAllFinished() {
-    const myDone = this.isHostSpectator || this.car.lap >= CONFIG.laps || !!this.car.finishedAt;
+    const myDone = this.isSpectator || this.car.lap >= CONFIG.laps || !!this.car.finishedAt;
     if (!this.isMultiplayer) return myDone;
     const remotesDone = [...this.remoteCars.values()].every((rc) => rc.lap >= CONFIG.laps);
     return myDone && remotesDone;
@@ -1341,7 +1375,7 @@ export class Game {
   /** 리플레이 기록용 스냅샷 — 매 프레임 Vector3 clone 대신 숫자만 뽑아 GC 부담을 줄인다 */
   _allRacersSnapshot() {
     const out = [];
-    if (!this.isHostSpectator) {
+    if (!this.isSpectator) {
       out.push({
         id: 'me',
         name: this.car.name,
@@ -1437,6 +1471,7 @@ export class Game {
 
   _startSlowmoReplay() {
     this._showSpectateBar(false);
+    this._showOperatorFloat(false);
     this._spectateMode = 'none';
     this.hud.setSpectatorMode?.(false);
     this.hud.setHudVisible(false);
@@ -1590,6 +1625,7 @@ export class Game {
   _enterPodium() {
     this.state = 'podium';
     this._showSpectateBar(false);
+    this._showOperatorFloat(false);
     this._showReplayBanner(false);
     this.hud.setHudVisible(false);
 
@@ -1802,9 +1838,11 @@ export class Game {
   }
 
   // ── 2단계: 온라인 멀티플레이 연동 ──────────────────────────────
-  startMultiplayer({ isHost, myUid, players, gridOrder = null, mapId = '', quizSetIds = null, includeBaseQuiz = true }) {
+  startMultiplayer({ isHost, spectator = false, myUid, players, gridOrder = null, mapId = '', quizSetIds = null, includeBaseQuiz = true }) {
     this.isMultiplayer = true;
-    this.isHostSpectator = !!isHost;
+    // 방장(운영자)이 '직접 참가'를 고르면 spectator=false → 일반 레이서와 똑같이 달린다
+    this.isHostOperator = !!isHost;
+    this.isSpectator = !!spectator;
     this._quizMode = 'sync';
     this._netSyncT = 0;
     this._players = players || {};
@@ -1831,11 +1869,12 @@ export class Game {
     const grid = this.track.gridSlot(this._gridIndexOf(myUid, me?.slot));
     this._spawnLateral = grid.lateral;
     this._spawnRow = grid.row;
-    if (isHost) {
+    if (this.isSpectator) {
       this.car.group.visible = false;
       this.hud.pushEvent('운영자 관전 모드 — 경기에는 참가하지 않고 관전합니다');
     } else {
       this.car.group.visible = true;
+      if (isHost) this.hud.pushEvent('운영자 참가 모드 — 이번 경기는 직접 달립니다');
     }
 
     this.syncRemotePlayers(players, myUid);
@@ -1946,7 +1985,9 @@ export class Game {
 
   finishMultiplayer() {
     this.isMultiplayer = false;
-    this.isHostSpectator = false;
+    this.isSpectator = false;
+    this.isHostOperator = false;
+    this._showOperatorFloat(false);
     this._startSlowmoReplay();
   }
 }

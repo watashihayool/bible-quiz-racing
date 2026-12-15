@@ -151,6 +151,13 @@
         <button type="button" class="replay-skip" id="btn-replay-skip">건너뛰기 ▸</button>
       </div>
 
+      <!-- 직접 참가하는 운영자: 경기 중 미니 제어 바 -->
+      <div class="op-float" id="op-float" hidden>
+        <span class="op-float-tag">운영자</span>
+        <button type="button" id="btn-op-pause">일시정지</button>
+        <button type="button" id="btn-op-end">강제 종료</button>
+      </div>
+
       <!-- 피격/부스트 색 오버레이 -->
       <div class="fx-overlay" id="fx-overlay" aria-hidden="true"></div>
 
@@ -218,6 +225,14 @@
             </div>
             <div class="mp-inputs">
               <input type="text" id="mp-nickname" readonly title="학교 계정 이름으로만 플레이 가능합니다" />
+            </div>
+            <div class="mp-operator-mode" id="mp-operator-mode" hidden>
+              <span class="mp-operator-label">운영자 입장 방식</span>
+              <div class="mp-mode-toggle" role="group" aria-label="운영자 입장 방식">
+                <button type="button" class="mode-btn is-active" data-op-mode="player" aria-pressed="true">🏁 직접 레이싱 참가</button>
+                <button type="button" class="mode-btn" data-op-mode="spectator" aria-pressed="false">👁 관전 모드로 입장</button>
+              </div>
+              <p class="mp-operator-hint" id="mp-operator-hint">방 만들기 · 참가 모두에 적용됩니다. 대기실에서 언제든 바꿀 수 있어요.</p>
             </div>
             <div class="mp-actions">
               <button class="btn-mp-host" id="btn-create-room" hidden>방 만들기 (운영자)</button>
@@ -325,11 +340,18 @@
             </div>
           </div>
           <div class="host-bar">
-            <button class="btn-start" id="btn-host-start"><span>경기 시작 (관전 모드)</span><i>▶</i></button>
+            <div class="host-mode-row">
+              <span class="host-mode-label">운영자 입장 방식</span>
+              <div class="mp-mode-toggle" role="group" aria-label="운영자 입장 방식(대기실)">
+                <button type="button" class="mode-btn" data-host-mode="player" aria-pressed="false">🏁 직접 레이싱 참가</button>
+                <button type="button" class="mode-btn" data-host-mode="spectator" aria-pressed="false">👁 관전 모드</button>
+              </div>
+            </div>
+            <button class="btn-start" id="btn-host-start"><span id="btn-host-start-label">경기 시작</span><i>▶</i></button>
             <button class="btn-mini" id="btn-host-pause">일시정지</button>
             <button class="btn-mini" id="btn-host-end">강제 종료</button>
           </div>
-          <p class="lobby-hint">운영자는 트랙에 차를 두지 않고, 완주 후 관전과 같은 시점으로 경기를 지켜봅니다.</p>
+          <p class="lobby-hint" id="host-mode-hint">운영자는 트랙에 차를 두지 않고, 완주 후 관전과 같은 시점으로 경기를 지켜봅니다.</p>
         </div>
       </div>
     </div>

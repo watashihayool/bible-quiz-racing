@@ -178,7 +178,9 @@ export function nextRoundStartMs(originMs, nowMs, timing = DEFAULT_TIMING) {
   const origin = Number(originMs);
   const now = Number(nowMs);
   if (!Number.isFinite(origin) || !Number.isFinite(now)) return null;
-  let k = Math.ceil((now - origin - t.firstDelayMs) / Math.max(1, t.intervalMs));
+  // 지금 시각이 속한(또는 지나온) 격자 슬롯 — floor 여야 프레임 루프가 슬롯을 정확히
+  // 맞히지 못해도 다음 프레임에 그 슬롯을 늦게라도 발행해 퀴즈가 빠지지 않는다.
+  let k = Math.floor((now - origin - t.firstDelayMs) / Math.max(1, t.intervalMs));
   if (!Number.isFinite(k)) return null;
   if (k < 0) k = 0;
   let start = origin + t.firstDelayMs + k * t.intervalMs;

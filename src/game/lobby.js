@@ -24,6 +24,9 @@ export class LobbyController {
       color: '#2bd2ff',
     };
 
+    /** 운영자 입장 방식 — 'player'(직접 레이싱 참가) | 'spectator'(관전 모드) */
+    this.entryMode = 'player';
+
     this.el = {
       startScreen: document.getElementById('start-screen'),
       customScreen: document.getElementById('custom-screen'),
@@ -45,6 +48,11 @@ export class LobbyController {
       lobbyPreview: document.getElementById('lobby-preview'),
       btnCreate: document.getElementById('btn-create-room'),
       btnJoin: document.getElementById('btn-join-room'),
+      operatorMode: document.getElementById('mp-operator-mode'),
+      entryModeBtns: document.querySelectorAll('[data-op-mode]'),
+      hostModeBtns: document.querySelectorAll('[data-host-mode]'),
+      hostModeHint: document.getElementById('host-mode-hint'),
+      btnHostStartLabel: document.getElementById('btn-host-start-label'),
       roomCodeInput: document.getElementById('mp-room-code'),
       error: document.getElementById('mp-error'),
       lobbyCode: document.getElementById('lobby-code'),
@@ -75,6 +83,7 @@ export class LobbyController {
 
     this._buildCustomGrids();
     this._bind();
+    this._syncEntryModeButtons();
     this._initAuth();
     this._initPreview();
     this._applyCustomization();
@@ -313,12 +322,14 @@ export class LobbyController {
             if (this.el.btnCreate) {
               this.el.btnCreate.hidden = !isAdmin;
             }
+            if (this.el.operatorMode) this.el.operatorMode.hidden = !isAdmin;
             if (this.el.btnQuizStudio) this.el.btnQuizStudio.hidden = !isAdmin;
             this._reloadQuizSets();
           } else {
             this.el.authOut.hidden = false;
             this.el.authIn.hidden = true;
             this.el.lobbyScreen.hidden = true;
+            if (this.el.operatorMode) this.el.operatorMode.hidden = true;
           }
         },
         (deniedMsg) => {
@@ -352,12 +363,24 @@ export class LobbyController {
     }
 
     this._updatePreviewModel();
-    if (room.roomCode && !room.isHost) {
+    if (room.isParticipant) {
       room.updateCustomization(c).catch(() => {});
     }
   }
 
   _bind() {
+    // 운영자 입장 방식 토글 (시작 화면: 방 만들기·참가에 함께 적용)
+    this.el.entryModeBtns?.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.entryMode = btn.dataset.opMode === 'spectator' ? 'spectator' : 'player';
+        this._syncEntryModeButtons();
+      });
+    });
+    // 대기실: 방장이 경기 시작 전에 참가 ↔ 관전을 바꿀 수 있다
+    this.el.hostModeBtns?.forEach((btn) => {
+      btn.addEventListener('click', () => this._switchHostMode(btn.dataset.hostMode));
+    });
+
     this.el.btnOpenCustom?.addEventListener('click', () => this._openCustomScreen('start'));
     this.el.btnLobbyCustom?.addEventListener('click', () => this._openCustomScreen('lobby'));
     this.el.btnCustomSave?.addEventListener('click', () => {
@@ -396,11 +419,17 @@ export class LobbyController {
       this._showError('');
       try {
         const sel = this.game._quizSelection;
+        const c = this._getCustomization();
         const code = await room.createRoom({
           laps: 3,
           mapId: this.themeId,
           quizSetIds: sel.setIds,
           includeBaseQuiz: sel.includeBase,
+          asPlayer: this.entryMode === 'player',
+          color: c.color,
+          bodyShape: c.bodyShape,
+          character: c.character,
+          accessory: c.accessory,
         });
         this._openLobby(code, true);
       } catch (e) {
@@ -418,6 +447,7 @@ export class LobbyController {
           bodyShape: c.bodyShape,
           character: c.character,
           accessory: c.accessory,
+          spectator: this.entryMode === 'spectator',
         });
         this._openLobby(res.roomCode, res.isHost);
       } catch (e) {
@@ -469,14 +499,68 @@ export class LobbyController {
     room.onSnapshot((snap) => this._onSnapshot(snap));
   }
 
+  _syncEntryModeButtons() {
+    this.el.entryModeBtns?.forEach((btn) => {
+      const on = (btn.dataset.opMode === 'spectator' ? 'spectator' : 'player') === this.entryMode;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  /** 대기실에서 방장이 참가 ↔ 관전을 바꾼다 */
+  async _switchHostMode(mode) {
+    if (!room.roomCode || !room.isHost || this.activeMatch) return;
+    const c = this._getCustomization();
+    try {
+      const next = await room.setHostMode(mode, {
+        color: c.color,
+        bodyShape: c.bodyShape,
+        character: c.character,
+        accessory: c.accessory,
+      });
+      this.game.hud.showToast(
+        next === 'player' ? '🏁 직접 참가로 바꿨습니다 — 이번 경기에 함께 달립니다' : '👁 관전 모드로 바꿨습니다 — 차 없이 경기를 운영합니다',
+        'good',
+        2400
+      );
+    } catch (e) {
+      this.game.hud.showToast(`입장 방식 변경 실패: ${e.message}`, 'warn', 2800);
+    }
+    this._refreshLobbyModeUI();
+  }
+
+  /** 대기실의 역할 배지·버튼 상태를 현재 mode 에 맞춘다 */
+  _refreshLobbyModeUI() {
+    const isHost = room.isHost;
+    const participating = room.isParticipant;
+    if (this.el.lobbyRole) {
+      this.el.lobbyRole.textContent = isHost
+        ? (participating ? '운영자 · 직접 참가' : '운영자 · 관전')
+        : '참가자';
+    }
+    if (this.el.playerControls) this.el.playerControls.hidden = !participating;
+    if (this.el.hostControls) this.el.hostControls.hidden = !isHost;
+    this.el.hostModeBtns?.forEach((btn) => {
+      const on = (btn.dataset.hostMode === 'spectator' ? 'spectator' : 'player') === (participating ? 'player' : 'spectator');
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if (this.el.btnHostStartLabel) {
+      this.el.btnHostStartLabel.textContent = participating ? '경기 시작 (나도 참가)' : '경기 시작 (관전 모드)';
+    }
+    if (this.el.hostModeHint) {
+      this.el.hostModeHint.textContent = participating
+        ? '나도 레이서로 달립니다. 준비된 참가자와 함께 5×4 그리드에서 출발합니다.'
+        : '운영자는 트랙에 차를 두지 않고, 완주 후 관전과 같은 시점으로 경기를 지켜봅니다.';
+    }
+  }
+
   _openLobby(code, isHost) {
     this.ready = false;
     this.el.startScreen.hidden = true;
     this.el.lobbyScreen.hidden = false;
     this.el.lobbyCode.textContent = code;
-    this.el.lobbyRole.textContent = isHost ? '운영자 (HOST)' : '참가자';
-    this.el.playerControls.hidden = isHost;
-    this.el.hostControls.hidden = !isHost;
+    this._refreshLobbyModeUI();
     this._lobbySelection = {
       includeBase: this.game._quizSelection.includeBase,
       setIds: this.game._quizSelection.setIds.slice(),
@@ -562,7 +646,7 @@ export class LobbyController {
         } else {
           const isMe = p.uid === myUid;
           const cls = ['lobby-slot', isMe ? 'is-me' : '', p.ready ? 'is-ready' : ''].filter(Boolean).join(' ');
-          const kickBtn = room.isHost ? `<button class="slot-kick" data-kick="${p.uid}">강퇴</button>` : '';
+          const kickBtn = room.isHost && !isMe ? `<button class="slot-kick" data-kick="${p.uid}">강퇴</button>` : '';
           const shapeMap = { classic: '클래식', sport: '스포츠', jeep: '버기', formula: '포뮬러', truck: '트럭', rocket: '로켓' };
           const charMap = { helmet: '헬멧', bunny: '토끼', crown: '왕관', angel: '천사', cat: '고양이', bear: '곰돌이', wizard: '마법사' };
           const look = `${shapeMap[p.carId] || '클래식'} · ${charMap[p.character] || '헬멧'}`;
@@ -590,6 +674,7 @@ export class LobbyController {
       this.el.customScreen.hidden = true;
       this.game.startMultiplayer({
         isHost: room.isHost,
+        spectator: room.mode !== 'player',
         myUid,
         players,
         gridOrder: meta.gridOrder || null,
@@ -598,9 +683,9 @@ export class LobbyController {
         includeBaseQuiz: meta.includeBaseQuiz !== false,
       });
     } else if (meta.state === 'paused' && this.activeMatch) {
-      this.game.togglePause(true);
+      this.game.togglePause(true, { fromRoom: true });
     } else if (meta.state === 'racing' && this.activeMatch && this.game.state === 'paused') {
-      this.game.togglePause(false);
+      this.game.togglePause(false, { fromRoom: true });
     } else if (meta.state === 'finished' && this.activeMatch) {
       this.activeMatch = false;
       this.game.finishMultiplayer();

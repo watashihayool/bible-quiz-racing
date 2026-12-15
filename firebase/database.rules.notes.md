@@ -52,6 +52,15 @@
 - 운영자 계정 목록의 단일 출처는 `src/config/operators.js` 입니다. 계정을 추가·삭제하면
   이 파일의 `quizSets.$setId..write` 이메일 조건도 같이 고치고 콘솔에 다시 게시해야 합니다.
 
+## 2026-12-15 ② — `meta/quiz` 쓰기가 필요한 이유
+
+멀티플레이 폭탄 퀴즈는 **방장(운영자)이 `rooms/{code}/meta/quiz` 한 칸만 update** 해서 동기화한다
+(`src/net/index.js`의 `publishQuizRound`). 이 경로의 쓰기는 live 규칙의 `meta` `.write`
+(`auth.uid == data.hostUid`) 를 그대로 상속하므로, `quizSetIds`·`gridOrder`·`quiz` 하위 검증을
+게시하지 않았더라도 방장 계정이면 쓸 수 있다(자식 검증 규칙은 없으면 기본 허용).
+클라이언트는 쓰기가 거부되면 경기 중 화면에 `퀴즈를 DB에 올리지 못했습니다 — Realtime Database 규칙 게시를 확인하세요`
+토스트를 한 번 띄우므로, 그 메시지가 보이면 이 파일의 `rooms` 부분을 콘솔에 게시하면 된다.
+
 ## 콘솔에 적용하는 방법
 
 1. https://console.firebase.google.com/project/bible-quiz-racing/database/bible-quiz-racing/rules

@@ -1538,6 +1538,106 @@ body.is-touch .touch-controls {
 .host-bar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .lobby-hint { margin: 0; font-size: 11px; color: #94a3b8; text-align: center; }
 
+/* ── 운영자 입장 방식 토글 (시작 화면 · 대기실 공통) ────────────────── */
+.mp-operator-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 2px;
+  padding: 8px 10px 9px;
+  border-radius: 12px;
+  background: rgba(250, 204, 21, 0.07);
+  border: 1px solid rgba(250, 204, 21, 0.28);
+}
+.mp-operator-mode[hidden] { display: none; }
+.mp-operator-label, .host-mode-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #fde047;
+}
+.mp-mode-toggle { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.mode-btn {
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: rgba(15, 23, 42, 0.85);
+  color: #cbd5e1;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+.mode-btn:hover { background: rgba(56, 189, 248, 0.22); color: #f8fafc; }
+.mode-btn.is-active {
+  background: linear-gradient(120deg, rgba(56, 189, 248, 0.5), rgba(167, 139, 250, 0.45));
+  border-color: #7dd3fc;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.3);
+}
+.mp-operator-hint {
+  margin: 0;
+  font-size: 10.5px;
+  color: #94a3b8;
+  line-height: 1.4;
+}
+.host-mode-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 100%;
+  padding-bottom: 8px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+/* 직접 참가하는 운영자의 경기 중 미니 바 */
+.op-float {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 31;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: rgba(10, 16, 30, 0.86);
+  border: 1px solid rgba(253, 224, 71, 0.45);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+.op-float[hidden] { display: none; }
+.op-float-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #fde047;
+  border: 1px solid rgba(253, 224, 71, 0.45);
+  border-radius: 999px;
+  padding: 2px 7px;
+}
+.op-float button {
+  padding: 5px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(253, 224, 71, 0.4);
+  background: rgba(30, 41, 59, 0.92);
+  color: #fef3c7;
+  font-family: var(--font);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.op-float button:hover { background: rgba(250, 204, 21, 0.26); }
+@media (max-width: 860px) {
+  .op-float { bottom: auto; top: 118px; padding: 5px 8px; }
+  .op-float button { font-size: 10.5px; padding: 4px 8px; }
+}
+
 
 /* ── 시작 화면: 맵 테마 · 퀴즈 세트 선택 ─────────────────────────────── */
 .launch-options {

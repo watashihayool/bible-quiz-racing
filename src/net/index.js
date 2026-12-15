@@ -57,6 +57,14 @@ function isAllowedEmail(email) {
   return String(email || '').trim().toLowerCase().endsWith(ALLOWED_DOMAIN);
 }
 
+/**
+ * 관전 전용 입장이 허용되는지 판정한다.
+ * 방장(운영자)만 자기 방을 관전 전용으로 열 수 있고, 그 외에는 항상 레이서로 들어간다.
+ */
+export function resolveJoinMode({ isHost = false, spectator = false } = {}) {
+  return isHost && spectator ? 'spectator' : 'player';
+}
+
 function randomRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let out = '';
@@ -69,6 +77,8 @@ export class RoomClient {
     this.user = null;
     this.roomCode = null;
     this.isHost = false;
+    /** 이 방에서의 내 역할 — 'player'(레이서로 참가) | 'spectator'(관전 전용) | null(입장 전) */
+    this.mode = null;
     this.unsubRoom = null;
     this._snapshotCbs = new Set();
   }
@@ -80,6 +90,21 @@ export class RoomClient {
   /** 운영자 계정 여부 — 목록은 `src/config/operators.js`(단일 출처)가 기준 */
   isAdmin() {
     return isOperatorEmail(this.user?.email);
+  }
+
+  /**
+   * 내가 이 방에서 레이서로 참가 중인지.
+   * · 일반 참가자: 항상 true
+   * · 운영자(방장): '직접 레이싱 참가'를 고른 경우 true, '관전 모드'를 고른 경우 false
+   * 이 값이 true 일 때만 players/{uid} 기록을 쓰고 주행·퀴즈 답안·결과를 서버에 올린다.
+   */
+  get isParticipant() {
+    return !!this.roomCode && !!this.user && this.mode === 'player';
+  }
+
+  /** 관전 전용으로 들어왔는지(운영자만 가능) */
+  get isSpectator() {
+    return !!this.roomCode && this.mode === 'spectator';
   }
 
   onAuth(cb, onDenied = null) {
@@ -130,8 +155,22 @@ export class RoomClient {
     this.user = null;
   }
 
-  /** 운영자 계정으로 새 방 생성 — 운영자는 경기에 참가하지 않음 */
-  async createRoom({ laps = 3, mapId = 'morning-grace', quizSetIds = null, includeBaseQuiz = true } = {}) {
+  /**
+   * 운영자 계정으로 새 방 생성.
+   * `asPlayer: true` 면 방장도 일반 레이서로 참가한다(차량·출발 그리드·퀴즈·순위·시상대에 포함).
+   * `asPlayer: false`(기본)면 예전과 같은 관전 전용 방장.
+   */
+  async createRoom({
+    laps = 3,
+    mapId = 'morning-grace',
+    quizSetIds = null,
+    includeBaseQuiz = true,
+    asPlayer = false,
+    color = '#38bdf8',
+    bodyShape = 'classic',
+    character = 'helmet',
+    accessory = 'none',
+  } = {}) {
     if (!this.user) throw new Error('먼저 Google 로그인이 필요합니다.');
     if (!this.isAdmin()) throw new Error(`방 만들기(운영자 역할)는 운영자 계정(${OPERATOR_LABEL})만 가능합니다.`);
     const { db } = getFirebase();
@@ -152,12 +191,100 @@ export class RoomClient {
     await set(metaRef, payload);
     this.roomCode = code;
     this.isHost = true;
+    this.mode = asPlayer ? 'player' : 'spectator';
+    if (asPlayer) {
+      await this._writePlayerRecord({ color, bodyShape, character, accessory });
+    }
     this._subscribeRoom(code);
     return code;
   }
 
-  /** 플레이어로 방 참가 (4×5 = 20 슬롯 자동 배정) */
-  async joinRoom({ roomCode, color = '#38bdf8', bodyShape = 'classic', character = 'helmet', accessory = 'none' }) {
+  /**
+   * 내 참가 기록(players/{uid})을 만든다.
+   * · 방장이 '직접 참가'를 고를 때도 이 경로를 쓴다 → 다른 참가자 화면에 내 차가 그대로 보인다.
+   * · 이미 기록이 있으면 슬롯을 유지한 채 커스터마이징만 갱신한다.
+   */
+  async _writePlayerRecord({ color = '#38bdf8', bodyShape = 'classic', character = 'helmet', accessory = 'none' } = {}) {
+    if (!this.roomCode || !this.user) return;
+    const { db } = getFirebase();
+    const playersSnap = await get(ref(db, `rooms/${this.roomCode}/players`));
+    const players = playersSnap.val() || {};
+    const mine = players[this.user.uid];
+    let slot = mine && Number.isFinite(mine.slot) ? mine.slot : -1;
+    if (slot < 0) {
+      const usedSlots = new Set(Object.values(players).map((p) => p.slot));
+      for (let i = 0; i < 20; i++) {
+        if (!usedSlots.has(i)) {
+          slot = i;
+          break;
+        }
+      }
+    }
+    if (slot < 0) throw new Error('방 정원(20명)이 가득 찼습니다.');
+
+    // 계정 이름으로만 플레이 가능
+    const safeNick = String(this.user.displayName || '레이서').trim().slice(0, 16) || '레이서';
+    // 참가 시점의 기본 그리드 위치 (경기 시작 시 방장이 섞은 gridOrder 로 다시 배정된다)
+    const cols = 5;
+    const col = slot % cols;
+    const row = Math.floor(slot / cols);
+    const gridLateral = (col - (cols - 1) / 2) * 5.5;
+    const gridProgress = 0.986 - row * 0.004;
+    const playerRef = ref(db, `rooms/${this.roomCode}/players/${this.user.uid}`);
+    await set(playerRef, {
+      nickname: safeNick,
+      slot,
+      ready: false,
+      carId: bodyShape,
+      character,
+      accessory,
+      color,
+      lap: 0,
+      progress: gridProgress,
+      dist: Math.round((gridProgress - 1) * 1000) / 1000,
+      lateral: gridLateral,
+      speed: 0,
+      yaw: Math.PI / 2,
+      updatedAt: Date.now(),
+    });
+    onDisconnect(playerRef).remove();
+    return slot;
+  }
+
+  /**
+   * 방장(운영자)이 대기실에서 '직접 참가 ↔ 관전' 을 바꾼다.
+   * 참가로 바꾸면 내 참가 기록을 만들고, 관전으로 바꾸면 지운다.
+   * (다른 참가자는 players 목록만 보고 내 차·인원 수를 판단하므로 별도 플래그가 필요 없다)
+   */
+  async setHostMode(mode, customization = {}) {
+    if (!this.roomCode || !this.user || !this.isHost) return this.mode;
+    const want = mode === 'player' ? 'player' : 'spectator';
+    if (this.mode === want) return this.mode;
+    const { db } = getFirebase();
+    if (want === 'player') {
+      await this._writePlayerRecord(customization);
+      this.mode = 'player';
+    } else {
+      const playerRef = ref(db, `rooms/${this.roomCode}/players/${this.user.uid}`);
+      try { await onDisconnect(playerRef).cancel(); } catch { /* 무시 */ }
+      await remove(playerRef);
+      this.mode = 'spectator';
+    }
+    return this.mode;
+  }
+
+  /**
+   * 방 참가 (4×5 = 20 슬롯 자동 배정).
+   * `spectator: true` 는 자기 방에 다시 들어오는 운영자(방장)만 쓸 수 있고, 그때는 차 없이 관전 전용으로 들어간다.
+   */
+  async joinRoom({
+    roomCode,
+    color = '#38bdf8',
+    bodyShape = 'classic',
+    character = 'helmet',
+    accessory = 'none',
+    spectator = false,
+  }) {
     if (!this.user) throw new Error('먼저 Google 로그인이 필요합니다.');
     const code = String(roomCode || '').trim().toUpperCase();
     if (!code) throw new Error('방 코드를 입력해 주세요.');
@@ -172,53 +299,14 @@ export class RoomClient {
     this.roomCode = code;
     this.isHost = meta.hostUid === this.user.uid && this.isAdmin();
 
-    if (!this.isHost) {
-      const playersSnap = await get(ref(db, `rooms/${code}/players`));
-      const players = playersSnap.val() || {};
-      const usedSlots = new Set(Object.values(players).map((p) => p.slot));
-      let slot = -1;
-      if (players[this.user.uid]) {
-        slot = players[this.user.uid].slot;
-      } else {
-        for (let i = 0; i < 20; i++) {
-          if (!usedSlots.has(i)) {
-            slot = i;
-            break;
-          }
-        }
-      }
-      if (slot < 0) throw new Error('방 정원(20명)이 가득 찼습니다.');
-
-      // 계정 이름으로만 플레이 가능
-      const safeNick = String(this.user.displayName || '레이서').trim().slice(0, 16) || '레이서';
-      // 참가 시점의 기본 그리드 위치 (경기 시작 시 방장이 섞은 gridOrder 로 다시 배정된다)
-      const cols = 5;
-      const col = slot % cols;
-      const row = Math.floor(slot / cols);
-      const gridLateral = (col - (cols - 1) / 2) * 5.5;
-      const gridProgress = 0.986 - row * 0.004;
-      const playerRef = ref(db, `rooms/${code}/players/${this.user.uid}`);
-      await set(playerRef, {
-        nickname: safeNick,
-        slot,
-        ready: false,
-        carId: bodyShape,
-        character,
-        accessory,
-        color,
-        lap: 0,
-        progress: gridProgress,
-        dist: Math.round((gridProgress - 1) * 1000) / 1000,
-        lateral: gridLateral,
-        speed: 0,
-        yaw: Math.PI / 2,
-        updatedAt: Date.now(),
-      });
-      onDisconnect(playerRef).remove();
+    // 관전 전용 입장은 운영자(방장)만 — 일반 참가자는 항상 레이서로 들어간다
+    this.mode = resolveJoinMode({ isHost: this.isHost, spectator });
+    if (this.mode === 'player') {
+      await this._writePlayerRecord({ color, bodyShape, character, accessory });
     }
 
     this._subscribeRoom(code);
-    return { roomCode: code, isHost: this.isHost, meta };
+    return { roomCode: code, isHost: this.isHost, mode: this.mode, meta };
   }
 
   async leaveRoom() {
@@ -226,16 +314,19 @@ export class RoomClient {
       this.unsubRoom();
       this.unsubRoom = null;
     }
-    if (this.roomCode && this.user && !this.isHost) {
+    if (this.roomCode && this.user && this.isParticipant) {
       try {
         const { db } = getFirebase();
-        await remove(ref(db, `rooms/${this.roomCode}/players/${this.user.uid}`));
+        const playerRef = ref(db, `rooms/${this.roomCode}/players/${this.user.uid}`);
+        try { await onDisconnect(playerRef).cancel(); } catch { /* 무시 */ }
+        await remove(playerRef);
       } catch {
         // ignore cleanup errors
       }
     }
     this.roomCode = null;
     this.isHost = false;
+    this.mode = null;
   }
 
   _subscribeRoom(code) {
@@ -254,7 +345,7 @@ export class RoomClient {
   }
 
   async setReady(ready) {
-    if (!this.roomCode || !this.user || this.isHost) return;
+    if (!this.isParticipant) return;
     const { db } = getFirebase();
     await update(ref(db, `rooms/${this.roomCode}/players/${this.user.uid}`), {
       ready: !!ready,
@@ -263,7 +354,7 @@ export class RoomClient {
   }
 
   async updateCustomization({ color, bodyShape, character, accessory }) {
-    if (!this.roomCode || !this.user || this.isHost) return;
+    if (!this.isParticipant) return;
     const { db } = getFirebase();
     await update(ref(db, `rooms/${this.roomCode}/players/${this.user.uid}`), {
       color,
@@ -372,7 +463,7 @@ export class RoomClient {
 
   /** 참가자: 내가 고른 답을 기록 (정답 판정은 클라이언트, 기록은 본인 경로에만) */
   async submitQuizAnswer({ quizId, choice }) {
-    if (!this.roomCode || !this.user || this.isHost) return;
+    if (!this.isParticipant) return;
     if (!quizId) return;
     const c = Number(choice);
     if (!Number.isFinite(c) || c < 0 || c > 3) return;
@@ -414,7 +505,7 @@ export class RoomClient {
   }
 
   async sendState({ lap, progress, dist, lateral, speed, yaw, finishedAt, streak, items }) {
-    if (!this.roomCode || !this.user || this.isHost) return;
+    if (!this.isParticipant) return;
     const { db } = getFirebase();
     const payload = {
       lap: Math.max(0, lap),
@@ -445,7 +536,7 @@ export class RoomClient {
   }
 
   async submitResult({ finishTime, correct, total, rank }) {
-    if (!this.roomCode || !this.user || this.isHost) return;
+    if (!this.isParticipant) return;
     const { db } = getFirebase();
     await set(ref(db, `rooms/${this.roomCode}/results/${this.user.uid}`), {
       finishTime,
