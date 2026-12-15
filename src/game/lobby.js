@@ -143,9 +143,12 @@ export class LobbyController {
         this.singleSelection = sel;
         this.game.setQuizSelection(sel);
         this._updateQuizSummaries();
+        this._ensureQuizSets(sel.setIds);
       }
     );
     this._updateQuizSummaries();
+    // 고른 세트를 아직 안 가지고 있으면(로그인 직후·느린 네트워크) 한 번 더 불러온다
+    this._ensureQuizSets(this.singleSelection.setIds);
   }
 
   _updateQuizSummaries() {
@@ -169,6 +172,27 @@ export class LobbyController {
       this.game.hud.showToast('저장된 퀴즈 세트가 없습니다 — 기본 성경 퀴즈로 진행', '', 2000);
     }
     return res;
+  }
+
+  /**
+   * 방장이 고른 세트를 내 쪽에 가지고 있지 않으면 한 번 더 불러온다.
+   * (내가 만든 세트가 아니거나, 로그인 뒤 세트 목록을 못 받은 참가자가
+   *  커스텀 문제를 "채점 불가"로 보거나 빈 화면을 보는 일을 막는다)
+   */
+  _ensureQuizSets(ids = []) {
+    if (this._ensuringSets) return;
+    const have = new Set((this.game._quizSets || []).map((s) => s.id));
+    this._ensureTried = this._ensureTried || new Set();
+    // 불러온 뒤에는 다시 시도할 수 있게 기록을 비운다(네트워크가 늦었던 경우 대비)
+    for (const id of have) this._ensureTried.delete(id);
+    const fresh = (Array.isArray(ids) ? ids : []).filter((id) => id && !have.has(id) && !this._ensureTried.has(id));
+    if (!fresh.length) return;
+    fresh.forEach((id) => this._ensureTried.add(id));
+    this._ensuringSets = true;
+    loadQuizSets(this.game)
+      .then(() => this._refreshQuizPickers())
+      .catch(() => {})
+      .finally(() => { this._ensuringSets = false; });
   }
 
   _buildCustomGrids() {
@@ -620,6 +644,7 @@ export class LobbyController {
       const same = metaSel.includeBase === mine.includeBase
         && JSON.stringify(metaSel.setIds) === JSON.stringify(mine.setIds);
       if (!same) this.game.setQuizSelection(metaSel);
+      this._ensureQuizSets(metaSel.setIds);
       this._updateQuizSummaries();
       if (!room.isHost && !this.activeMatch) {
         // 참가자 화면: 방장이 고른 세트가 바뀔 때만 다시 그린다(스냅샷 8Hz 폭주 방지)

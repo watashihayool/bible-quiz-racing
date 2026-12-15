@@ -249,6 +249,9 @@ export class QuizStudio {
       const ci = Number(target.dataset.ci);
       if (Number.isFinite(ci)) q.choices[ci] = target.value;
     } else if (target.classList.contains('q-answer')) {
+      // 라디오는 "체크된 것"만 정답이다 — 체크되지 않은 라디오까지 읽으면
+      // 마지막 보기(4번)가 항상 정답으로 덮어써진다.
+      if (target.type === 'radio' && target.checked === false) return;
       const ai = Number(target.value);
       if (Number.isFinite(ai)) q.answer = ai;
     }

@@ -96,7 +96,6 @@ export class Game {
     this.items = new ItemSystem({ onToast: (msg) => this.hud?.showToast(msg) });
     this.items.attach({
       car: this.car,
-      quiz: { revealAnswerNext: () => this.revealAnswerNext() },
       swapWithAhead: () => this.swapWithAhead(),
       effects: {
         boostBurst: (car) => {
@@ -410,9 +409,21 @@ export class Game {
       this.hud.pushEvent('폭탄 퀴즈 — 숫자 1~4로 정답 제출');
     } else if (e.type === 'resolve') {
       this._applyQuizResolution(e);
+    } else if (e.type === 'unavailable') {
+      this._quizUnavailable();
     } else if (e.type === 'end') {
       this.hud.hideQuiz();
       this.hud.setQuizSlot('다음 퀴즈 준비', 0, false);
+    }
+  }
+
+  /** 출제할 문제를 만들지 못했을 때 — 화면을 비워 둔 채 조용히 지나가지 않게 알린다 */
+  _quizUnavailable() {
+    this.hud.hideQuiz();
+    this.hud.setQuizSlot('이번 문제를 불러오지 못했습니다 — 다음 문제로 넘어갑니다', 0, false);
+    if (!this._quizUnavailableWarned) {
+      this._quizUnavailableWarned = true;
+      this.hud.showToast('퀴즈 문제를 불러오지 못했습니다 — 퀴즈 세트를 다시 골라 주세요', 'warn', 4200);
     }
   }
 
@@ -426,14 +437,10 @@ export class Game {
       this.hud.showQuiz(e.question, e.timeLimit || this.syncQuiz.timeLimitSec);
       this.hud.setQuizSlot(`폭탄 퀴즈! ${Math.ceil(e.timeLimit || this.syncQuiz.timeLimitSec)}초`, 1, true);
       this.hud.pushEvent('폭탄 퀴즈 — 모두 같은 문제! 숫자 1~4로 제출');
-      if (e.question?.revealed !== null && e.question?.revealed !== undefined) {
-        this.hud.revealAnswer?.(e.question.revealed);
-      }
       return;
     }
-    if (e.type === 'reveal') {
-      this.hud.revealAnswer?.(e.index);
-      this.hud.pushEvent('💡 정답 공개 — 이번 문제 정답 표시');
+    if (e.type === 'unavailable') {
+      this._quizUnavailable();
       return;
     }
     if (e.type === 'resolve') {
@@ -482,13 +489,6 @@ export class Game {
     return this._quizMode === 'sync' ? this.syncQuiz : this.quiz;
   }
 
-  /** ANSWER 아이템: 진행 중이면 즉시, 아니면 다음 문제에 정답 표시 */
-  revealAnswerNext() {
-    if (this._quizMode === 'sync') return this.syncQuiz.revealAnswerNext();
-    this.quiz.revealAnswerNext();
-    return true;
-  }
-
   /** 서버 스냅샷의 quiz 를 반영하고, 방장이면 15초 격자에 맞춰 새 라운드를 발행한다 */
   _syncQuizTick() {
     const now = serverNow();
@@ -535,10 +535,14 @@ export class Game {
   // ── 프레임 루프 ─────────────────────────────────────────
   _loop(now) {
     requestAnimationFrame(this._loop);
-    let dt = (now - this._lastTimestamp) / 1000;
+    let realDt = (now - this._lastTimestamp) / 1000;
     this._lastTimestamp = now;
-    if (dt > 0.08) dt = 0.08;
-    if (!isFinite(dt) || dt <= 0) dt = 0.016;
+    if (!isFinite(realDt) || realDt <= 0) realDt = 0.016;
+    // 물리 계산은 프레임이 튈 때를 대비해 0.08초로 자른다.
+    let dt = realDt > 0.08 ? 0.08 : realDt;
+    // 경기 시간(타이머·퀴즈 주기)은 실제 흐른 시간을 쓴다 —
+    // 프레임이 느린 기기에서 시간이 천천히 흘러 15초 퀴즈가 늦거나 아예 안 뜨던 문제를 막는다.
+    this._realDt = Math.min(realDt, 0.5);
     this._frame++;
 
     this._updateFps(dt);
@@ -606,7 +610,7 @@ export class Game {
   _updateRace(dt) {
     const racing = this.state === 'racing';
     const waiting = this.state === 'waiting_finish';
-    if (racing || waiting) this.raceTime += dt;
+    if (racing || waiting) this.raceTime += this._realDt || dt;
 
     if (racing) {
       if (this.isSpectator) {

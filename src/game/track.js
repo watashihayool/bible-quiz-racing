@@ -14,8 +14,11 @@ import { getTheme } from './themes.js';
 const UP = new THREE.Vector3(0, 1, 0);
 
 // 서킷 제어점 (x, y, z) — 시작선은 (0,0,0), +x 방향으로 출발
-// SCALE 로 전체 도형을 늘려 1바퀴 약 3,600m 의 긴 서킷을 만든다.
-const TRACK_SCALE = 1.42;
+// SCALE 로 전체 도형을 늘려 1바퀴 약 4,500m 의 긴 서킷을 만든다.
+// (2026-12-16 운영자 요청으로 3,522m → 약 4,510m 로 연장: 같은 모양을 1.82배로 늘려
+//  구간·코너·직선이 모두 비례해서 길어지고 체크포인트·가속 발판·아이템 상자는
+//  진행도(u) 비율로 배치되어 있어 그대로 자연스럽게 늘어난다.)
+const TRACK_SCALE = 1.82;
 const RAW_CONTROL_POINTS = [
   [0, 0, 0],
   [125, 0, -2],
@@ -61,7 +64,7 @@ export class Track {
       'centripetal',
       0.5
     );
-    this.curve.arcLengthDivisions = 2400;
+    this.curve.arcLengthDivisions = 2800;
     this.length = this.curve.getLength();
     this.N = CONFIG.trackSamples;
     this.step = this.length / this.N;

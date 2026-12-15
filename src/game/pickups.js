@@ -1,12 +1,15 @@
 /**
  * game/pickups.js — 트랙 위 동글동글 파스텔 아이템 상자
  * 순위에 따라 아이템 확률을 동적으로 조절한다(1등일 때는 체인지 미출현).
+ * 정답을 알려 주는 아이템은 없고 부스터·체인지·오토 드라이브 3종만 나온다.
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { CONFIG } from '../config/gameConfig.js';
-import { ITEM_TYPES } from './items.js';
+import { ITEM_TYPES, pickBalancedItem } from './items.js';
 import { glowTexture, toonGradient } from './textures.js';
+
+export { pickBalancedItem };
 
 const SPOTS = [
   { u: 0.08, lat: 0 },
@@ -20,45 +23,6 @@ const SPOTS = [
 ];
 
 const BOX_COLORS = ['#38bdf8', '#fbbf24', '#f472b6', '#4ade80'];
-
-function pickBalancedItem(rank = 1) {
-  let table;
-  if (rank <= 1) {
-    table = [
-      ['boost', 0.45],
-      ['answer', 0.45],
-      ['auto', 0.10],
-    ];
-  } else if (rank === 2) {
-    table = [
-      ['boost', 0.35],
-      ['answer', 0.30],
-      ['change', 0.20],
-      ['auto', 0.15],
-    ];
-  } else if (rank === 3) {
-    table = [
-      ['boost', 0.35],
-      ['change', 0.30],
-      ['answer', 0.20],
-      ['auto', 0.15],
-    ];
-  } else {
-    table = [
-      ['change', 0.38],
-      ['boost', 0.35],
-      ['auto', 0.17],
-      ['answer', 0.10],
-    ];
-  }
-  const r = Math.random();
-  let acc = 0;
-  for (const [key, w] of table) {
-    acc += w;
-    if (r <= acc) return key;
-  }
-  return table[0][0];
-}
 
 class Pickup {
   constructor(scene, track, spot, index) {

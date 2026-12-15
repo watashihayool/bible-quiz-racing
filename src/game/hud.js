@@ -218,17 +218,10 @@ export class HUD {
       btn.className = 'choice';
       btn.dataset.index = String(i);
       btn.innerHTML = `<span class="num">${i + 1}</span><span>${text}</span>`;
-      if (question.revealed === i) {
-        btn.classList.add('correct');
-        btn.dataset.revealed = 'true';
-      }
       btn.addEventListener('click', () => this.onChoice?.(i));
       this.el.quizChoices.appendChild(btn);
     });
 
-    if (question.revealed !== null && question.revealed !== undefined) {
-      this.el.quizReveal.textContent = '💡 정답 공개 아이템 사용 중 — 초록색 선택지가 정답입니다.';
-    }
     this.updateQuizTick(timeLimit, timeLimit);
   }
 
@@ -277,15 +270,6 @@ export class HUD {
   hideQuiz() {
     if (this.el.quizPanel) this.el.quizPanel.hidden = true;
     this._cache.quizSec = -1;
-  }
-
-  /** ANSWER 아이템: 진행 중인 문제의 정답 선택지를 초록색으로 표시 */
-  revealAnswer(index) {
-    if (!this.el.quizChoices) return;
-    const buttons = this.el.quizChoices.querySelectorAll('.choice');
-    const btn = buttons[index];
-    if (btn) btn.classList.add('correct');
-    if (this.el.quizReveal) this.el.quizReveal.textContent = '💡 정답 공개 아이템 — 초록색 선택지가 정답입니다.';
   }
 
   /** 관전 모드 — 내 차 속도계/아이템 대신 관전 배너를 강조 */

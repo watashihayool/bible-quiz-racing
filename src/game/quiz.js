@@ -6,7 +6,7 @@
  * · 모든 참가자에게 "같은 문제, 같은 시점"을 주기 위해 다음 단계에서는 서버가
  *   quizId/startedAt/correctIndex를 내려주고, 클라이언트는 판정만 요청한다.
  *   (지금은 로컬 판정 — net/index.js 의 submitAnswer 계약 참고)
- * · ANSWER 아이템 사용 시 다음 문제의 정답 선택지가 미리 표시된다.
+ * · 정답을 알려 주는 아이템은 2026-12-16 운영자 요청으로 제거됐다(문제는 항상 정상 출제).
  */
 import { CONFIG } from '../config/gameConfig.js';
 import { QUESTIONS } from '../data/quizzes.js';
@@ -32,7 +32,7 @@ export class QuizManager {
     const list = Array.isArray(questions) && questions.length ? questions.slice() : QUESTIONS;
     this.questions = list;
     this.deck = [];
-    this.nextAt = 0;
+    // 경기 중 문제 풀이 다시 만들어져도 다가올 퀴즈 시각은 그대로 둔다(즉시 튀어나오지 않게)
   }
 
   reset() {
@@ -45,7 +45,6 @@ export class QuizManager {
     this.correct = 0;
     this.streak = 0;
     this.bestStreak = 0;
-    this.revealNext = false;
     this.nextAt = CONFIG.quizFirstDelay;
     this.elapsed = 0;
     this._feedbackTimer = 0;
@@ -91,8 +90,15 @@ export class QuizManager {
     if (this.deck.length === 0) {
       this.deck = this.questions.map((_, i) => i).sort(() => Math.random() - 0.5);
     }
-    const idx = this.deck.pop();
-    const q = this.questions[idx];
+    let idx = this.deck.pop();
+    let q = this.questions[idx];
+    // 풀에 비어 있는 항목이 섞여 있어도 퀴즈가 비지 않게 한 번 더 고른다
+    let guard = 0;
+    while ((!q || !Array.isArray(q.choices) || q.choices.length < 2) && this.deck.length && guard++ < this.questions.length) {
+      idx = this.deck.pop();
+      q = this.questions[idx];
+    }
+    if (!q || !Array.isArray(q.choices) || q.choices.length < 2) return null;
     // 선택지 순서도 섞어서 매번 같은 위치의 정답을 외우지 못하게 한다
     const order = q.choices.map((_, i) => i).sort(() => Math.random() - 0.5);
     const choices = order.map((i) => q.choices[i]);
@@ -119,7 +125,7 @@ export class QuizManager {
 
   update(dt, now) {
     if (this.state === STATE.IDLE) {
-      if (now >= this.nextAt) this.present();
+      if (now >= this.nextAt) this.present(now);
       return;
     }
     if (this.state === STATE.ACTIVE) {
@@ -145,10 +151,16 @@ export class QuizManager {
     }
   }
 
-  present() {
-    this.current = this._nextQuestion();
-    this.current.revealed = this.revealNext ? this.current.answer : null;
-    this.revealNext = false;
+  present(now = this.nextAt) {
+    const next = this._nextQuestion();
+    if (!next) {
+      // 출제할 문제가 없을 때 화면이 그냥 멈추지 않도록 한 번 알리고 다음 시각으로 넘긴다
+      this.state = STATE.IDLE;
+      this.nextAt = Number(now) + CONFIG.quizInterval;
+      this.onEvent({ type: 'unavailable' });
+      return;
+    }
+    this.current = next;
     this.state = STATE.ACTIVE;
     this.timeLeft = CONFIG.quizTimeLimit;
     this.choice = null;
@@ -193,9 +205,9 @@ export class QuizManager {
     return this.result;
   }
 
-  /** ANSWER 아이템: 다음 문제 정답 공개 예약 */
+  /** 정답 공개 아이템은 제거됐다 — 남아 있는 호출이 있어도 아무 일도 하지 않는다 */
   revealAnswerNext() {
-    this.revealNext = true;
+    return false;
   }
 
   get accuracy() {

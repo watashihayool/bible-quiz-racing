@@ -9,6 +9,7 @@
  * · 정답 판정은 각자 클라이언트에서 문제 은행으로 계산한다(무료 Spark 요금제에는
  *   Cloud Functions 가 없어 서버 판정이 불가능하다 — 정답 인덱스는 어떤 경로로도
  *   서버에 기록하지 않으므로 DB 스냅샷만으로는 노출되지 않는다).
+ * · 정답을 알려 주는 아이템(정답 공개)은 2026-12-16 운영자 요청으로 제거됐다.
  * · 재접속/오프라인으로 놓친 라운드는 페널티 없이 넘어간다(늦게 도착한 EXPIRED 라운드).
  * · 싱글 연습 주행은 기존 로컬 QuizManager 를 그대로 쓴다.
  *
@@ -81,14 +82,16 @@ export function normalizeRound(raw, { lookup = null } = {}) {
   const key = typeof raw.key === 'string' && raw.key ? raw.key : `base:${problemId}`;
   const id = typeof raw.id === 'string' && raw.id ? raw.id : `q${Math.round(startedAt)}`;
 
-  // 문제 원본: (1) 이 클라이언트가 가진 문제 풀(키) → (2) 기본 문제 은행
+  // 문제 원본: (1) 이 클라이언트가 가진 문제 풀(키) → (2) 기본 문제 은행(키가 base:일 때만)
+  // 커스텀 세트 키(setId:i)를 못 찾았는데 기본 문제은행의 같은 번호를 대신 보여 주면
+  // 참가자마다 다른 문제가 뜨고 정답도 엉뚱해지므로, base 키일 때만 번호로 찾는다.
   let source = null;
   try {
     source = typeof lookup === 'function' ? lookup(key) : lookup?.get?.(key) ?? null;
   } catch {
     source = null;
   }
-  if (!source && problemId >= 0) source = QUESTIONS[problemId] || null;
+  if (!source && key.startsWith('base:') && problemId >= 0) source = QUESTIONS[problemId] || null;
 
   let choiceOrder = Array.isArray(raw.choiceOrder)
     ? raw.choiceOrder.map((v) => Number(v)).filter((v) => Number.isFinite(v) && v >= 0)
@@ -111,20 +114,19 @@ export function normalizeRound(raw, { lookup = null } = {}) {
       choices,
       answer,
       explanation: source.explanation || '',
-      revealed: null,
     };
-  } else if (typeof raw.q === 'string' && Array.isArray(raw.choices) && raw.choices.length >= 2) {
+  } else if (typeof raw.q === 'string' && raw.q.trim() && Array.isArray(raw.choices) && raw.choices.length >= 2) {
     question = {
       id,
       key,
       q: String(raw.q),
-      choices: raw.choices.slice(0, 6).map((c) => String(c)),
+      choices: raw.choices.slice(0, 6).map((c) => String(c ?? '')),
       answer: -1, // 원본을 모르면 채점하지 않는다
       explanation: '',
-      revealed: null,
     };
   }
-
+  // 문제 본문이 비어 있는 라운드(문제 풀도 없고 발행 텍스트도 없는 경우)에도
+  // 라운드 자체는 유지한다 — 화면은 비우되 타이머·다음 라운드는 정상 진행.
   return {
     id,
     key,
@@ -347,8 +349,6 @@ export class SyncedQuiz {
     this.timeLeft = 0;
     this.choice = null;
     this.result = null;
-    this.revealPending = false;
-    this.revealedIndex = null;
     this.asked = 0;
     this.correct = 0;
     this.streak = 0;
@@ -382,18 +382,18 @@ export class SyncedQuiz {
 
   _present(remainingMs) {
     const q = this.round?.question;
-    if (!q) return;
-    const question = { ...q };
-    if (this.revealPending) {
-      this.revealPending = false;
-      this.revealedIndex = q.answer >= 0 ? q.answer : null;
-      question.revealed = this.revealedIndex;
-    } else if (this.revealedIndex !== null) {
-      question.revealed = this.revealedIndex;
+    if (!q) {
+      // 문제 본문을 복원하지 못한 라운드 — 화면을 비워 둔 채 폭발 페널티를 주지 않고 넘긴다
+      this._closedRoundId = this.round?.id || null;
+      this.phase = ROUND_PHASE.IDLE;
+      this.timeLeft = 0;
+      this.onEvent({ type: 'unavailable', roundId: this.round?.id || null, key: this.round?.key || '' });
+      return;
     }
+    this.asked += 1;
     this.onEvent({
       type: 'start',
-      question,
+      question: { ...q },
       timeLimitMs: this.round.durationMs,
       timeLimit: this.round.durationMs / 1000,
       remainingMs,
@@ -429,7 +429,6 @@ export class SyncedQuiz {
     this.round = round;
     this.choice = null;
     this.result = null;
-    this.revealedIndex = null;
     this._feedbackUntil = null;
     this._resolvedRoundId = null;
     this._closedRoundId = null;
@@ -455,7 +454,6 @@ export class SyncedQuiz {
       return;
     }
 
-    this.asked += 1;
     if (st.phase === ROUND_PHASE.PREP) {
       this._prepAnnounced = true;
       this.onEvent({ type: 'prep', question: round.question, timeLimitMs: round.durationMs });
@@ -527,18 +525,6 @@ export class SyncedQuiz {
     if (!Number.isFinite(index) || index < 0 || index >= n) return null;
     this.choice = index;
     return this._resolve(index, 'submit', nowMs);
-  }
-
-  /** ANSWER 아이템 — 진행 중이면 즉시, 대기 중이면 다음 라운드에 정답 표시 */
-  revealAnswerNext() {
-    const q = this.round?.question;
-    if (q && (this.phase === ROUND_PHASE.ACTIVE || this.phase === ROUND_PHASE.PREP) && q.answer >= 0) {
-      this.revealedIndex = q.answer;
-      this.onEvent({ type: 'reveal', index: q.answer, roundId: this.round.id });
-      return true;
-    }
-    this.revealPending = true;
-    return false;
   }
 
   _resolve(choice, reason, nowMs) {

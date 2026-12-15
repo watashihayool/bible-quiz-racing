@@ -84,7 +84,8 @@ export function normalizeSets(rawObj) {
  * @param {object} opts
  * @param {boolean} opts.includeBase - 기본 성경 퀴즈 포함 여부
  * @param {Array} opts.sets - normalizeSet 결과 배열
- * @param {string[]} opts.setIds - 선택한 세트 id 순서(있으면 이 순서대로)
+ * @param {string[]|null} opts.setIds - 선택한 세트 id 배열.
+ *   `null`/`undefined` = 아직 선택하지 않음(가진 세트 전부), `[]` = 커스텀 세트 없음.
  */
 export function buildQuestionPool({ includeBase = true, sets = [], setIds = null, baseQuestions = QUESTIONS } = {}) {
   const pool = [];
@@ -104,7 +105,10 @@ export function buildQuestionPool({ includeBase = true, sets = [], setIds = null
     });
   }
 
-  const order = Array.isArray(setIds) && setIds.length ? setIds : sets.map((s) => s.id);
+  // 선택이 비어 있는 배열이면 "커스텀 세트 없음", 값이 없으면(null) 가진 세트 전부
+  const order = Array.isArray(setIds)
+    ? setIds
+    : sets.map((s) => s.id);
   const byId = new Map(sets.map((s) => [s.id, s]));
   for (const id of order) {
     const set = byId.get(id);
@@ -251,7 +255,7 @@ export function validateSetForSave({ name, questions }) {
 
 /** 세트 선택 라벨 (UI·HUD 공용) */
 export function describeSelection({ includeBase = true, sets = [], setIds = null } = {}) {
-  const chosen = Array.isArray(setIds) && setIds.length
+  const chosen = Array.isArray(setIds)
     ? setIds.map((id) => sets.find((s) => s.id === id)).filter(Boolean)
     : sets;
   const names = [];
