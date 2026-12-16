@@ -154,7 +154,32 @@ function buildSupportPillars(track, grad) {
   const caps = new THREE.InstancedMesh(capGeo, capMat, spots.length);
   cols.frustumCulled = false;
   caps.frustumCulled = false;
+
+  // 기둥 두 개를 잇는 교각 상판(가로 보) — 다리처럼 보이게
+  const beamGeo = new THREE.BoxGeometry(1, 1, 1);
+  const beamMat = new THREE.MeshToonMaterial({ color: 0xdfe7f3, gradientMap: grad });
+  const pairs = [];
+  const seen = new Set();
+  for (const sp of spots) {
+    if (seen.has(sp.s.index)) continue;
+    seen.add(sp.s.index);
+    pairs.push(sp);
+  }
+  const beams = new THREE.InstancedMesh(beamGeo, beamMat, pairs.length);
+  beams.frustumCulled = false;
+
   const dummy = new THREE.Object3D();
+  let bc = 0;
+  for (const sp of pairs) {
+    dummy.position.set(sp.s.p.x, sp.s.p.y - 2.75, sp.s.p.z);
+    dummy.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), sp.s.t);
+    dummy.scale.set(CONFIG.railOffset * 2 + 3.2, 1.1, 2.6);
+    dummy.updateMatrix();
+    beams.setMatrixAt(bc++, dummy.matrix);
+  }
+  beams.count = bc;
+  beams.instanceMatrix.needsUpdate = true;
+  track.group.add(beams);
   let n = 0;
   for (const sp of spots) {
     const lat = sp.sign * (CONFIG.railOffset + 1.9);
