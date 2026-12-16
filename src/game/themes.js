@@ -46,6 +46,8 @@ export const THEMES = {
     road: { tint: 0xffffff, shoulder: 0x6dd45a, edge: 0x58ba48 },
     curb: { a: '#48bdf8', b: '#ffffff' },
     rails: { base: 0xffffff, stripe: 0xffc947, post: 0x38bdf8 },
+    gimmick: { ramp: 0x38bdf8, gate: 0xfacc15, gateCss: '#fde047', tunnel: 0xa78bfa },
+    landmark: { kind: 'wall-gate', accent: 0xffd54f },
     trees: 'round',
     treePalette: [0x4ade80, 0x86efac, 0xf9a8d4, 0x34d399],
     signs: [
@@ -90,6 +92,8 @@ export const THEMES = {
     road: { tint: 0xffedd0, shoulder: 0xd9ad68, edge: 0xbe8a4b },
     curb: { a: '#d97706', b: '#fff4dd' },
     rails: { base: 0xfff3dc, stripe: 0xd97706, post: 0xb45309 },
+    gimmick: { ramp: 0xd97706, gate: 0x0ea5e9, gateCss: '#38bdf8', tunnel: 0xf472b6 },
+    landmark: { kind: 'stone-arch', accent: 0xf59e0b },
     trees: 'palm',
     treePalette: [0x2f9e44, 0x37b24d, 0x51cf66],
     signs: [
@@ -134,6 +138,8 @@ export const THEMES = {
     road: { tint: 0xcedcff, shoulder: 0x1f3149, edge: 0x15243a },
     curb: { a: '#22d3ee', b: '#e2e8ff' },
     rails: { base: 0xdfe9ff, stripe: 0x7c3aed, post: 0x22d3ee },
+    gimmick: { ramp: 0x22d3ee, gate: 0xa78bfa, gateCss: '#c4b5fd', tunnel: 0xf472b6 },
+    landmark: { kind: 'aurora-gate', accent: 0x22d3ee },
     trees: 'pine',
     treePalette: [0x14532d, 0x166534, 0x1f6f43],
     signs: [

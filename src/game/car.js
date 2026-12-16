@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { CONFIG, PALETTE } from '../config/gameConfig.js';
 import { glowTexture, toonGradient } from './textures.js';
+import { stepAirborne, slopeSpeedFactor } from './airPhysics.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const WHEEL_R = 0.42;
@@ -945,6 +946,13 @@ export class Car {
     this.accelVisual = 0;
     this._wallRoll = 0;
     this._smoothHeight = 0;
+    this._slope = 0;
+    // 공중(점프대) 상태
+    this.airY = 0;
+    this.airVy = 0;
+    this.airborne = false;
+    this.airTime = 0;
+    this.airCooldown = 0;
     this.crashed = false;
     this.finished = false;
 
@@ -1010,6 +1018,12 @@ export class Car {
     this.offroad = false;
     this._wallRoll = 0;
     this._smoothHeight = spawn.position.y;
+    this._slope = 0;
+    this.airY = 0;
+    this.airVy = 0;
+    this.airborne = false;
+    this.airTime = 0;
+    this.airCooldown = 0;
     this.finished = false;
     this.group.visible = true;
     this._placeVisual(0);
@@ -1030,11 +1044,30 @@ export class Car {
     this.progress = p;
     this.prevProgress = p;
     this.lap = lap;
+    this.cancelAir();
     const s = this.track.sampleAt(p, this._sample);
     this.position.copy(s.p).addScaledVector(s.l, this.lateral);
     this.hintIndex = s.index;
     this.yaw = Math.atan2(s.t.x, s.t.z);
     this._placeVisual(0);
+  }
+
+  /** 점프대 발사 — 공중에 떠 있는 동안에는 다시 발사되지 않는다 */
+  launch(velocity = CONFIG.jumpVelocity) {
+    if (this.airborne || this.airCooldown > 0 || this.finished) return false;
+    this.airborne = true;
+    this.airVy = velocity;
+    this.airY = 0.05;
+    this.airTime = 0;
+    return true;
+  }
+
+  /** 공중 상태를 즉시 끝낸다(복귀·순간이동·리셋) */
+  cancelAir() {
+    this.airborne = false;
+    this.airY = 0;
+    this.airVy = 0;
+    this.airTime = 0;
   }
 
   get kmh() {
@@ -1105,6 +1138,7 @@ export class Car {
 
     // 완주 후에는 진행도/랩을 고정한다 (순위가 흔들리지 않도록)
     if (this.finished) {
+      if (this.airborne) this.cancelAir();
       this.speed *= Math.exp(-6 * dt);
       if (this.speed < 0.2) this.speed = 0;
       this.wheelSpin += (this.speed / WHEEL_R) * dt;
@@ -1146,6 +1180,8 @@ export class Car {
         target = Math.max(target, CONFIG.cruiseSpeed * CONFIG.autoDriveMultiplier);
       }
       if (this.offroad) target *= 0.52;
+      // 고저차가 몸으로 느껴지게: 내리막은 조금 빨라지고 오르막은 조금 느려진다
+      if (!this.airborne) target *= slopeSpeedFactor(this._slope, CONFIG.slopeSpeedFactor);
       target = Math.min(target, CONFIG.maxSpeed);
       const rate = target > this.speed ? CONFIG.acceleration : CONFIG.acceleration * 2.4;
       const prev = this.speed;
@@ -1157,8 +1193,10 @@ export class Car {
 
     // ── 조향 ────────────────────────────────────────────────
     if (racing && this.stunTimer <= 0) {
-      const authority = 0.42 + 0.58 * Math.min(1, this.speed / 26);
+      let authority = 0.42 + 0.58 * Math.min(1, this.speed / 26);
       const offroadGrip = this.offroad ? 0.72 : 1;
+      // 공중에서는 조향이 살짝 둔해진다(과하게 꺾어 벽으로 날아가지 않게)
+      if (this.airborne) authority *= CONFIG.airSteerFactor;
       this.yaw -= this.steerSmooth * CONFIG.steerRate * authority * offroadGrip * dt;
     }
 
@@ -1176,6 +1214,21 @@ export class Car {
     const dp = this.progress - this.prevProgress;
     if (dp < -0.5) this.lap += 1;
     else if (dp > 0.5) this.lap -= 1;
+
+    this._slope = proj.slope;
+
+    // ── 공중(점프대) 물리 ───────────────────────────────────
+    if (this.airCooldown > 0) this.airCooldown -= dt;
+    if (this.airborne) {
+      this.airTime += dt;
+      const air = stepAirborne(this, dt, CONFIG.jumpGravity);
+      if (air.landed) {
+        this.airCooldown = CONFIG.jumpCooldown;
+        const airTime = this.airTime;
+        this.airTime = 0;
+        this.onLand?.(airTime);
+      }
+    }
 
     // ── 트랙 이탈 방지 (아스팔트 안쪽으로 부드럽게 미끄러지는 가이드) ──
     const guideLimit = CONFIG.roadWidth / 2 - 1.9;
@@ -1243,12 +1296,14 @@ export class Car {
     const height = this._smoothHeight;
     const bob = Math.sin(performance.now() * 0.008 + this.speed * 0.02) * Math.min(this.speed / 120, 0.018);
 
-    this.group.position.set(this.position.x, height + bob, this.position.z);
+    this.group.position.set(this.position.x, height + bob + this.airY, this.position.z);
     this.group.rotation.y = this.yaw;
 
     const speedRatio = Math.min(this.speed / CONFIG.cruiseSpeed, 1.5);
     const roll = this.steerSmooth * speedRatio * 0.085 + (this._wallRoll || 0);
-    const pitch = THREE.MathUtils.clamp(-this.accelVisual * 0.0035, -0.04, 0.04) + (this.isBoosting ? 0.012 : 0);
+    let pitch = THREE.MathUtils.clamp(-this.accelVisual * 0.0035, -0.04, 0.04) + (this.isBoosting ? 0.012 : 0);
+    // 공중에서는 오를 때 코를 들고 내려올 때 코를 숙인다
+    if (this.airborne) pitch += THREE.MathUtils.clamp(-this.airVy * 0.011, -0.17, 0.17);
     this.group.rotation.z += (roll - this.group.rotation.z) * (dt > 0 ? 1 - Math.exp(-14 * dt) : 1);
     this.group.rotation.x += (pitch - this.group.rotation.x) * (dt > 0 ? 1 - Math.exp(-12 * dt) : 1);
 

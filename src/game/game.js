@@ -22,6 +22,7 @@ import { computeStandings, raceDistance } from './ranking.js';
 import { SyncedQuiz, HostQuizDirector } from './quizSync.js';
 import { buildQuestionPool, poolByKey, normalizeSets, normalizeSet, describeSelection } from './quizSets.js';
 import { DEFAULT_THEME_ID, getTheme } from './themes.js';
+import { insideProgressWindow, insideLateralWindow } from './airPhysics.js';
 import { room, serverNow } from '../net/index.js';
 
 const UP_V = new THREE.Vector3(0, 1, 0);
@@ -126,6 +127,7 @@ export class Game {
     });
 
     this.car.onFinish = () => this.finish();
+    this.car.onLand = (airTime) => this._onCarLand(airTime);
 
     this._slipstreamT = 0;
     this._bumpCooldown = 0;
@@ -362,6 +364,7 @@ export class Game {
 
   recover() {
     if (this.state !== 'racing') return;
+    this.car.cancelAir();
     const s = this.track.sampleAt(this.car.progress);
     this.car.position.copy(s.p).addScaledVector(s.l, 0);
     this.car.lateral = 0;
@@ -546,6 +549,8 @@ export class Game {
     this._frame++;
 
     this._updateFps(dt);
+    // 기믹 장식(부스트 게이트 링·착지 표시) 애니메이션은 모든 화면에서 돈다
+    this.track?.update?.(dt);
 
     if (this.state === 'menu' || this.state === 'custom') {
       this._updateMenuCamera(dt);
@@ -629,6 +634,8 @@ export class Game {
     if (racing && !this.isSpectator) {
       this._resolveCarCollisions(dt);
       this._updateBoostPads(dt);
+      this._updateJumpRamps(dt);
+      this._updateBoostGates(dt);
       this._updateSlipstream(dt);
     }
     this._smoothRemoteCars(dt);
@@ -886,6 +893,68 @@ export class Game {
         this.audio.boost();
         this.hud.showToast('가속 발판! ⚡', 'good', 1100);
       }
+    }
+  }
+
+  // ── 점프대(부스트 램프) ─────────────────────────────────
+  /** 점프대를 밟으면 공중으로 날아오르고, 착지하면 먼지·충격파와 함께 짧은 부스트를 받는다 */
+  _updateJumpRamps(dt) {
+    const ramps = this.track.jumpRamps;
+    if (!ramps || !ramps.length) return;
+    const len = this.track.length;
+    for (const ramp of ramps) {
+      if (ramp.cooldown > 0) {
+        ramp.cooldown -= dt;
+        continue;
+      }
+      if (this.car.airborne || this.car.speed < 10) continue;
+      if (!insideProgressWindow(this.car.progress, ramp.u, ramp.length, len)) continue;
+      if (!insideLateralWindow(this.car.lateral, ramp.lat, ramp.halfWidth)) continue;
+      if (!this.car.launch(CONFIG.jumpVelocity)) continue;
+      ramp.cooldown = 1.4;
+      this.effects.pickup(this.car.group.position, 0x7dd3fc);
+      this.effects.boostRing(this.car.group.position, this.car.forwardInto(this._tmpV1), 0x9be8ff);
+      this.cameraRig.addShake(0.32);
+      this.audio.boost();
+      this.hud.showToast('점프대! 🚀', 'good', 1000);
+      this.hud.pushEvent('점프대 발사! 공중에서 착지 보너스를 노려요');
+    }
+  }
+
+  /** 점프대 착지 연출 + 착지 보너스 */
+  _onCarLand(airTime) {
+    const pos = this.car.group.position;
+    this.effects.landing(pos);
+    this.cameraRig.addShake(Math.min(0.7, 0.22 + airTime * 0.35));
+    this.audio.pickup?.();
+    if (this.car.stunTimer <= 0) {
+      this.car.applyBoost(CONFIG.jumpLandBoost, CONFIG.jumpLandBoostMultiplier);
+    }
+    const air = airTime >= 0.6 ? `에어 타임 ${airTime.toFixed(1)}초! ` : '';
+    this.hud.showToast(`${air}착지 보너스 ⚡`, 'good', 1200);
+  }
+
+  // ── 부스트 게이트(링 통과 가속) ──────────────────────────
+  _updateBoostGates(dt) {
+    const gates = this.track.boostGates;
+    if (!gates || !gates.length) return;
+    const len = this.track.length;
+    for (const gate of gates) {
+      if (gate.cooldown > 0) {
+        gate.cooldown -= dt;
+        continue;
+      }
+      if (!insideProgressWindow(this.car.progress, gate.u, gate.length, len)) continue;
+      if (!insideLateralWindow(this.car.lateral, gate.lat, gate.halfWidth)) continue;
+      if (this.car.airborne) continue; // 공중에서 링을 지나면 통과로 치지 않는다
+      gate.cooldown = 2.6;
+      this.car.applyBoost(CONFIG.gateBoostDuration, CONFIG.gateBoostMultiplier);
+      this.effects.boostRing(this.car.group.position, this.car.forwardInto(this._tmpV1), 0xfde047);
+      this.effects.pickup(this.car.group.position, 0xfde047);
+      this.cameraRig.addShake(0.24);
+      this.audio.boost();
+      this.hud.showToast('부스트 게이트 통과! ⚡⚡', 'good', 1300);
+      this.hud.pushEvent('부스트 게이트 통과 — 추가 가속!');
     }
   }
 

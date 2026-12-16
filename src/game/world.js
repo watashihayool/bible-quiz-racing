@@ -41,6 +41,40 @@ function signTexture(text, sub = '', accent = '#38bdf8') {
   return tex;
 }
 
+function auroraTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, 'rgba(255,255,255,0)');
+  grad.addColorStop(0.32, 'rgba(255,255,255,0.9)');
+  grad.addColorStop(0.68, 'rgba(255,255,255,0.5)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 256);
+  for (let i = 0; i < 20; i++) {
+    const x = Math.random() * 128;
+    g.globalAlpha = 0.12 + Math.random() * 0.3;
+    g.fillRect(x, 0, 2 + Math.random() * 6, 256);
+  }
+  // 좌우 가장자리를 부드럽게 지운다(직사각형 경계가 보이지 않게)
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = 'destination-in';
+  const hGrad = g.createLinearGradient(0, 0, 128, 0);
+  hGrad.addColorStop(0, 'rgba(0,0,0,0)');
+  hGrad.addColorStop(0.22, 'rgba(0,0,0,1)');
+  hGrad.addColorStop(0.78, 'rgba(0,0,0,1)');
+  hGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = hGrad;
+  g.fillRect(0, 0, 128, 256);
+  g.globalCompositeOperation = 'source-over';
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export class World {
   constructor(scene, track, theme = getTheme()) {
     this.scene = scene;
@@ -78,11 +112,25 @@ export class World {
       this._buildWindmills();
     }
     this._buildSigns();
+    this._buildLandmarks();
   }
 
   update(dt) {
-    if (!this._windmillBlades?.length) return;
-    for (const blade of this._windmillBlades) blade.rotation.z += dt * 0.95;
+    const blades = this._windmillBlades;
+    if (blades?.length) {
+      for (const blade of blades) blade.rotation.z += dt * 0.95;
+    }
+    // 열기구·오로라·등불은 매 프레임 부드럽게 흔든다
+    this._animT = (this._animT || 0) + dt;
+    const t = this._animT;
+    for (const b of this._balloons || []) {
+      b.group.position.y = b.baseY + Math.sin(t * 0.6 + b.phase) * 1.8;
+      b.group.rotation.y += dt * 0.12;
+    }
+    for (const a of this._auroras || []) {
+      a.mesh.material.opacity = a.base * (0.7 + Math.sin(t * 0.5 + a.phase) * 0.3);
+      a.mesh.rotation.z = a.tilt + Math.sin(t * 0.25 + a.phase) * 0.05;
+    }
   }
 
   /** 트랙 중심선까지의 최소 거리 */
@@ -915,8 +963,347 @@ export class World {
     });
   }
 
+  // ══════════════════════════════════════════════════════════
+  // 랜드마크 — 구름 고개(트랙에서 가장 높은 곳)를 가로지르는 대문
+  // ══════════════════════════════════════════════════════════
+  _buildLandmarks() {
+    const kind = this.theme.landmark?.kind || 'wall-gate';
+    const u = this.track.crestU ?? 0.2;
+    if (kind === 'stone-arch') this._buildStoneArch(u);
+    else if (kind === 'aurora-gate') this._buildAuroraGate(u);
+    else this._buildWallGate(u);
+    this._buildCrestClouds(u);
+  }
+
+  /** 구름 고개 — 가장 높은 곳 옆으로 낮게 깔린 구름 (지나가면 구름 속을 달리는 느낌) */
+  _buildCrestClouds(u) {
+    const puffs = 26;
+    const geo = new THREE.SphereGeometry(1, 10, 8);
+    const mat = new THREE.MeshToonMaterial({
+      color: this.theme.cloud?.color ?? 0xffffff,
+      gradientMap: this.grad,
+      transparent: true,
+      opacity: 0.86,
+      fog: true,
+    });
+    const inst = new THREE.InstancedMesh(geo, mat, puffs);
+    inst.frustumCulled = false;
+    const dummy = new THREE.Object3D();
+    const crestY = this.track.crestHeight ?? 20;
+    let n = 0;
+    for (let i = 0; i < puffs; i++) {
+      const ss = this.track.sampleAt((u + (Math.random() - 0.5) * 0.05 + 1) % 1);
+      const side = i % 2 === 0 ? 1 : -1;
+      const lat = side * (26 + Math.random() * 62);
+      const y = crestY + 0.5 + Math.random() * 11;
+      const r = 3.6 + Math.random() * 6.4;
+      dummy.position.set(ss.p.x + ss.l.x * lat, y, ss.p.z + ss.l.z * lat);
+      dummy.rotation.set(0, Math.random() * Math.PI, 0);
+      dummy.scale.set(r * 1.5, r * 0.62, r);
+      dummy.updateMatrix();
+      inst.setMatrixAt(n++, dummy.matrix);
+    }
+    inst.count = n;
+    inst.instanceMatrix.needsUpdate = true;
+    this.group.add(inst);
+  }
+
+  /** 트랙을 따라 이어지는 성벽 조각 (InstancedMesh 1개) */
+  _buildWallRun(u, lateral, { height = 7, thickness = 2.2, color = 0xeef1f6, span = 0.016, segments = 9, mat }) {
+    const wallMat = mat || new THREE.MeshToonMaterial({ color, gradientMap: this.grad });
+    const geo = new THREE.BoxGeometry(thickness, 1, 4.2);
+    const inst = new THREE.InstancedMesh(geo, wallMat, segments * 2);
+    inst.frustumCulled = false;
+    inst.castShadow = true;
+    const dummy = new THREE.Object3D();
+    let n = 0;
+    for (const dir of [-1, 1]) {
+      for (let k = 1; k <= segments; k++) {
+        const uu = u + dir * (span * (k / segments));
+        const s = this.track.sampleAt(uu);
+        const lat = lateral * dir; // 양쪽에 대칭으로
+        dummy.position.set(s.p.x + s.l.x * lat, s.p.y + height / 2, s.p.z + s.l.z * lat);
+        dummy.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), s.t);
+        dummy.scale.set(1, height, 1);
+        dummy.updateMatrix();
+        inst.setMatrixAt(n++, dummy.matrix);
+      }
+    }
+    inst.count = n;
+    inst.instanceMatrix.needsUpdate = true;
+    this.group.add(inst);
+    return inst;
+  }
+
+  /** 아침 은혜 동산 — 하얀 성벽 관문 + 작은 종탑 + 열기구 */
+  _buildWallGate(u) {
+    const s = this.track.sampleAt(u);
+    const g = new THREE.Group();
+    g.position.copy(s.p);
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), s.t);
+    this.group.add(g);
+
+    const stone = new THREE.MeshToonMaterial({ color: 0xf7f8fb, gradientMap: this.grad });
+    const accentMat = new THREE.MeshToonMaterial({ color: this.theme.landmark?.accent ?? 0xffd54f, gradientMap: this.grad });
+    const gold = new THREE.MeshToonMaterial({ color: 0xffd54f, gradientMap: this.grad });
+    const winMat = new THREE.MeshBasicMaterial({ color: 0xbfe6ff, toneMapped: false });
+    const R = 19.5;
+    const towerH = 16;
+
+    for (const sign of [1, -1]) {
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(8.4, towerH, 8.4), stone);
+      tower.position.set(sign * R, towerH / 2, 0);
+      tower.castShadow = true;
+      g.add(tower);
+
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(6.8, 5.2, 4), accentMat);
+      roof.position.set(sign * R, towerH + 2.6, 0);
+      roof.rotation.y = Math.PI / 4;
+      roof.castShadow = true;
+      g.add(roof);
+
+      const cv = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2.6, 0.4), gold);
+      cv.position.set(sign * R, towerH + 6.6, 0);
+      const ch = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.4, 0.4), gold);
+      ch.position.set(sign * R, towerH + 7.1, 0);
+      g.add(cv, ch);
+
+      const win = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.3, 16), winMat);
+      win.rotation.x = Math.PI / 2;
+      win.position.set(sign * R, towerH * 0.6, 4.25);
+      g.add(win);
+    }
+
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(R, 1.6, 10, 46, Math.PI), stone);
+    arch.position.y = 0.1;
+    arch.castShadow = true;
+    g.add(arch);
+
+    const banner = new THREE.Mesh(
+      new THREE.PlaneGeometry(17, 3.8),
+      new THREE.MeshBasicMaterial({ map: signTexture('☁️ 구름 고개 성문', 'CLOUD PASS GATE', '#38bdf8'), side: THREE.DoubleSide })
+    );
+    banner.position.set(0, R * 0.72, -0.3);
+    banner.rotation.y = Math.PI;
+    g.add(banner);
+
+    // 성벽이 이어지는 느낌 — 탑 옆 짧은 벽 조각만
+    for (const sign of [1, -1]) {
+      for (const dz of [-1, 1]) {
+        const stub = new THREE.Mesh(new THREE.BoxGeometry(2.6, 7.5, 6.4), stone);
+        stub.position.set(sign * (R + 4.4), 3.75, dz * 6.2);
+        stub.castShadow = true;
+        g.add(stub);
+      }
+    }
+    this._buildHotAirBalloons(u);
+  }
+
+  /** 황금 사막 — 거대한 사암 아치 + 부서진 고대 기둥 */
+  _buildStoneArch(u) {
+    const s = this.track.sampleAt(u);
+    const g = new THREE.Group();
+    g.position.copy(s.p);
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), s.t);
+    this.group.add(g);
+
+    const rockMat = new THREE.MeshToonMaterial({ color: 0xc2764a, gradientMap: this.grad });
+    const rockDark = new THREE.MeshToonMaterial({ color: 0xa85f38, gradientMap: this.grad });
+    const R = 20;
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(R, 3.2, 9, 30, Math.PI), rockMat);
+    arch.position.y = 0.2;
+    arch.castShadow = true;
+    g.add(arch);
+
+    // 발치 바위 무리
+    const rockGeo = new THREE.DodecahedronGeometry(1, 0);
+    for (const sign of [1, -1]) {
+      for (let k = 0; k < 4; k++) {
+        const m = new THREE.Mesh(rockGeo, k % 2 ? rockDark : rockMat);
+        const sc = 2.6 + Math.random() * 3.4;
+        m.position.set(sign * (R - 1) + (Math.random() - 0.5) * 6, sc * 0.45, (Math.random() - 0.5) * 7);
+        m.rotation.set(Math.random(), Math.random() * 3, Math.random());
+        m.scale.set(sc, sc * 0.8, sc);
+        m.castShadow = true;
+        g.add(m);
+      }
+    }
+
+    // 아치 안쪽 빛나는 띠 (모래빛 게이트)
+    const glow = new THREE.Mesh(
+      new THREE.TorusGeometry(R - 2.6, 0.35, 6, 28, Math.PI),
+      new THREE.MeshBasicMaterial({ color: 0xffe9b0, transparent: true, opacity: 0.8, toneMapped: false })
+    );
+    glow.position.set(0, 0.2, 0.4);
+    g.add(glow);
+
+    const banner = new THREE.Mesh(
+      new THREE.PlaneGeometry(16, 3.4),
+      new THREE.MeshBasicMaterial({ map: signTexture('🏜️ 바위 아치 고개', 'STONE ARCH PASS', '#f59e0b'), side: THREE.DoubleSide })
+    );
+    banner.position.set(0, R * 0.66, -0.6);
+    banner.rotation.y = Math.PI;
+    g.add(banner);
+
+    this._buildBrokenColumns(u);
+  }
+
+  /** 부서진 고대 기둥 몇 개 — 사막 트랙 옆 볼거리 */
+  _buildBrokenColumns(u) {
+    const colMat = new THREE.MeshToonMaterial({ color: 0xe8cfa6, gradientMap: this.grad });
+    const spots = [
+      { u: u + 0.006, side: 1, dist: 26, h: 12, tilt: 0.05 },
+      { u: u + 0.011, side: 1, dist: 31, h: 8, tilt: -0.12 },
+      { u: u + 0.008, side: -1, dist: 27, h: 14, tilt: 0.03 },
+      { u: u + 0.015, side: -1, dist: 34, h: 6, tilt: 0.16 },
+    ];
+    for (const sp of spots) {
+      const s = this.track.sampleAt(sp.u);
+      const x = s.p.x + s.l.x * sp.side * sp.dist;
+      const z = s.p.z + s.l.z * sp.side * sp.dist;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.35, sp.h, 12), colMat);
+      col.position.set(x, s.p.y + sp.h / 2 - 1, z);
+      col.rotation.z = sp.tilt;
+      col.castShadow = true;
+      this.group.add(col);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.8, 3.4), colMat);
+      cap.position.set(x + sp.tilt * sp.h, s.p.y + sp.h - 1, z);
+      cap.rotation.z = sp.tilt;
+      this.group.add(cap);
+    }
+  }
+
+  /** 별빛 밤하늘 — 네온 대문 + 오로라 커튼 */
+  _buildAuroraGate(u) {
+    const s = this.track.sampleAt(u);
+    const g = new THREE.Group();
+    g.position.copy(s.p);
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), s.t);
+    this.group.add(g);
+
+    const dark = new THREE.MeshToonMaterial({ color: 0x1f2b46, gradientMap: this.grad });
+    const R = 19.5;
+    const pylonH = 19;
+    for (const sign of [1, -1]) {
+      const pylon = new THREE.Mesh(new THREE.BoxGeometry(2.6, pylonH, 2.6), dark);
+      pylon.position.set(sign * R, pylonH / 2, 0);
+      pylon.castShadow = true;
+      g.add(pylon);
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.5, pylonH * 0.92, 0.5),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee, toneMapped: false })
+      );
+      strip.position.set(sign * (R - 1.2), pylonH / 2, 1.3);
+      g.add(strip);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 10), new THREE.MeshBasicMaterial({ color: 0xc4b5fd, toneMapped: false }));
+      lamp.position.set(sign * R, pylonH + 0.6, 0);
+      g.add(lamp);
+    }
+
+    const arch = new THREE.Mesh(
+      new THREE.TorusGeometry(R, 0.55, 8, 40, Math.PI),
+      new THREE.MeshBasicMaterial({ color: 0xa78bfa, toneMapped: false })
+    );
+    arch.position.y = 0.1;
+    g.add(arch);
+
+    const banner = new THREE.Mesh(
+      new THREE.PlaneGeometry(17, 3.6),
+      new THREE.MeshBasicMaterial({ map: signTexture('🌌 별빛 고개', 'STARLIT PASS', '#a78bfa'), side: THREE.DoubleSide })
+    );
+    banner.position.set(0, R * 0.7, -0.4);
+    banner.rotation.y = Math.PI;
+    g.add(banner);
+
+    this._buildAurora(u, s);
+  }
+
+  /** 오로라 커튼 — 하늘에 떠 있는 반투명 빛 띠 */
+  _buildAurora(u, s) {
+    if (!this._auroraTex) this._auroraTex = auroraTexture();
+    this._auroras = this._auroras || [];
+    const specs = [
+      { du: -0.02, side: 1, dist: 230, y: 150, w: 430, h: 150, tilt: 0.12, color: 0x7cf7d4, op: 0.3 },
+      { du: 0.012, side: -1, dist: 300, y: 190, w: 560, h: 200, tilt: -0.06, color: 0xa78bfa, op: 0.26 },
+      { du: 0.03, side: 1, dist: 400, y: 215, w: 470, h: 170, tilt: 0.18, color: 0x60a5fa, op: 0.22 },
+    ];
+    for (let i = 0; i < specs.length; i++) {
+      const sp = specs[i];
+      const base = this.track.sampleAt((u + sp.du + 1) % 1);
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(sp.w, sp.h),
+        new THREE.MeshBasicMaterial({
+          map: this._auroraTex,
+          color: sp.color,
+          transparent: true,
+          opacity: sp.op,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          toneMapped: false,
+          fog: false,
+        })
+      );
+      mesh.position.set(
+        base.p.x + base.l.x * sp.side * sp.dist,
+        sp.y,
+        base.p.z + base.l.z * sp.side * sp.dist
+      );
+      // 관문을 바라보게 두어 어느 쪽에서 달려도 하늘에 보인다
+      mesh.lookAt(s.p.x, s.p.y + 40, s.p.z);
+      mesh.rotation.z = sp.tilt;
+      this.scene.add(mesh);
+      this._auroras.push({ mesh, base: sp.op, phase: i * 1.7, tilt: sp.tilt });
+    }
+  }
+
+  /** 열기구 두 대 — 둥실둥실 떠다니는 볼거리 */
+  _buildHotAirBalloons(u) {
+    this._balloons = this._balloons || [];
+    const colors = [0xf472b6, 0x38bdf8];
+    for (let i = 0; i < 2; i++) {
+      const s = this.track.sampleAt((u + 0.02 + i * 0.05) % 1);
+      const side = i % 2 === 0 ? 1 : -1;
+      const group = new THREE.Group();
+      const balloon = new THREE.Mesh(
+        new THREE.SphereGeometry(6.4, 18, 14),
+        new THREE.MeshToonMaterial({ color: colors[i], gradientMap: this.grad })
+      );
+      balloon.scale.set(1, 1.15, 1);
+      group.add(balloon);
+      const stripe = new THREE.Mesh(
+        new THREE.TorusGeometry(6.2, 0.7, 8, 24),
+        new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: this.grad })
+      );
+      stripe.rotation.x = Math.PI / 2;
+      group.add(stripe);
+      const basket = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.8, 2.4), new THREE.MeshToonMaterial({ color: 0xb45309, gradientMap: this.grad }));
+      basket.position.y = -9.4;
+      group.add(basket);
+      for (const dx of [-0.9, 0.9]) {
+        const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.2, 4), new THREE.MeshToonMaterial({ color: 0x94a3b8, gradientMap: this.grad }));
+        rope.position.set(dx, -7.6, 0);
+        group.add(rope);
+      }
+      const baseY = s.p.y + 58 + i * 16;
+      const dist = 70 + i * 26;
+      group.position.set(s.p.x + s.l.x * side * dist, baseY, s.p.z + s.l.z * side * dist);
+      this.group.add(group);
+      this._balloons.push({ group, baseY, phase: i * 2.1 });
+    }
+  }
+
   /** 테마 교체 시 이전 월드 GPU 자원 정리 */
   dispose() {
+    for (const a of this._auroras || []) {
+      this.scene.remove(a.mesh);
+      a.mesh.geometry?.dispose?.();
+      a.mesh.material?.dispose?.();
+    }
+    this._auroras = [];
+    this._balloons = [];
+    this._auroraTex?.dispose?.();
+    this._auroraTex = null;
     this.group.traverse((o) => {
       o.geometry?.dispose?.();
       const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];

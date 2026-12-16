@@ -208,6 +208,35 @@ export class Effects {
     this._spawn(pos, this._tmpVel, 0.9, 0.9, 0x8a93a8, { gravity: -0.6, drag: 0.96, grow: 2.2 });
   }
 
+  /** 점프대 착지 — 둥글게 퍼지는 먼지 + 수평 충격파 링 */
+  landing(position, color = 0xdfe9ff) {
+    const pos = this._tmpPos.copy(position);
+    pos.y += 0.14;
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + Math.random() * 0.4;
+      const speed = 3 + Math.random() * 5.5;
+      this._tmpVel.set(Math.cos(a) * speed, 0.5 + Math.random() * 1.8, Math.sin(a) * speed);
+      this._spawn(pos, this._tmpVel, 0.45 + Math.random() * 0.4, 0.85, color, {
+        gravity: -1.6,
+        drag: 0.92,
+        grow: 2.6,
+      });
+    }
+    for (let i = 0; i < 8; i++) {
+      this._tmpDir.set(Math.random() - 0.5, 0.2 + Math.random() * 0.5, Math.random() - 0.5).normalize();
+      this._tmpVel.copy(this._tmpDir).multiplyScalar(2 + Math.random() * 4);
+      this._spawn(pos, this._tmpVel, 0.6 + Math.random() * 0.4, 1.2, 0xfff3c4, { gravity: 0.4, drag: 0.95, grow: 2.0 });
+    }
+    const ring = this.rings.find((r) => !r.active) || this.rings[0];
+    ring.active = true;
+    ring.t = 0;
+    ring.mesh.position.copy(position);
+    ring.mesh.position.y += 0.14;
+    ring.mesh.visible = true;
+    ring.mesh.scale.setScalar(0.3);
+    ring.mesh.material.color.setHex(color);
+  }
+
   /** 자동차 폭발 */
   explosion(position) {
     const base = this._tmpPos.copy(position);

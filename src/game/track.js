@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { CONFIG, PALETTE } from '../config/gameConfig.js';
 import { asphaltTexture, curbTexture, checkerTexture, bannerTexture, arrowTexture, toonGradient } from './textures.js';
 import { getTheme } from './themes.js';
+import { buildTrackExtras } from './trackExtras.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -18,32 +19,35 @@ const UP = new THREE.Vector3(0, 1, 0);
 // (2026-12-16 운영자 요청으로 3,522m → 약 4,510m 로 연장: 같은 모양을 1.82배로 늘려
 //  구간·코너·직선이 모두 비례해서 길어지고 체크포인트·가속 발판·아이템 상자는
 //  진행도(u) 비율로 배치되어 있어 그대로 자연스럽게 늘어난다.)
+// 2026-12-16 ②  "맵 좀 더 재미있으면 좋겠어" — 높이(y) 프로파일을 크게 키워
+//  구름 고개(약 34m) → 계곡 → 두 번째 고개(약 30m) → 완만한 내리막의
+//  롤러코스터 같은 고저차를 만들었다. 높이만 바꿔 x/z 도형과 코너는 그대로다.
 const TRACK_SCALE = 1.82;
 const RAW_CONTROL_POINTS = [
   [0, 0, 0],
-  [125, 0, -2],
-  [245, 2.0, -30],
-  [335, 6.5, -105],
-  [310, 12.0, -205],
-  [215, 16.0, -265],
-  [105, 11.5, -245],
-  [38, 6.0, -175],
-  [-28, 3.0, -135],
+  [125, 0.0, -2],
+  [245, 3.0, -30],
+  [335, 10.0, -105],
+  [310, 19.0, -205],
+  [215, 27.0, -265], // ☁️ 구름 고개 정상
+  [105, 17.0, -245],
+  [38, 7.5, -175],
+  [-28, 3.5, -135],
   [-110, 2.0, -165],
-  [-165, 5.5, -248],
-  [-255, 12.5, -310],
-  [-365, 15.5, -295],
-  [-445, 10.0, -210],
-  [-420, 4.5, -110],
-  [-345, 2.5, -55],
-  [-275, 4.5, -95],
-  [-225, 3.0, -25],
-  [-280, 1.5, 48],
-  [-370, 1.0, 95],
-  [-345, 2.0, 175],
-  [-235, 1.2, 165],
-  [-145, 0.5, 95],
-  [-72, 0.2, 18],
+  [-165, 6.5, -248],
+  [-255, 15.0, -310],
+  [-365, 25.0, -295], // 🌄 두 번째 고개
+  [-445, 15.0, -210],
+  [-420, 6.0, -110],
+  [-345, 3.0, -55],
+  [-275, 6.0, -95],
+  [-225, 3.5, -25],
+  [-280, 2.0, 48],
+  [-370, 1.5, 95],
+  [-345, 3.0, 175],
+  [-235, 2.0, 165],
+  [-145, 1.0, 95],
+  [-72, 0.3, 18],
   [-22, 0, 2],
 ];
 const CONTROL_POINTS = RAW_CONTROL_POINTS.map(([x, y, z]) => [x * TRACK_SCALE, y, z * TRACK_SCALE]);
@@ -81,6 +85,26 @@ export class Track {
     this._buildRainbowArches();
     this._buildArrows();
     this._buildBoostPads();
+    // 점프대·부스트 게이트·빛의 터널·다리 기둥 (2026-12-16 맵 재미 업그레이드)
+    buildTrackExtras(this);
+  }
+
+  /** 기믹 장식 애니메이션 — 매 프레임 게임 루프에서 호출한다 */
+  update(dt) {
+    const list = this._animated;
+    if (!list || !list.length) return;
+    this._animT = (this._animT || 0) + dt;
+    const t = this._animT;
+    for (const item of list) {
+      if (item.type === 'gate') {
+        const k = 1 + Math.sin(t * 2.6 + item.base) * 0.045;
+        item.mesh.scale.setScalar(k);
+        item.mesh.rotation.z = t * 0.9;
+        item.mesh.material.opacity = 0.55 + Math.sin(t * 3.2) * 0.25;
+      } else if (item.type === 'landing') {
+        item.mesh.material.opacity = 0.45 + Math.sin(t * 3 + item.phase) * 0.28;
+      }
+    }
   }
 
   // ── 샘플(위치·접선·좌측 벡터) ───────────────────────────────
@@ -107,6 +131,15 @@ export class Track {
       });
     }
     this.startSample = this.samples[0];
+
+    // 가장 높은 지점(구름 고개) — 테마별 랜드마크 관문을 여기에 세운다
+    let crestU = 0;
+    let crestY = -Infinity;
+    for (const s of this.samples) {
+      if (s.p.y > crestY) { crestY = s.p.y; crestU = s.u; }
+    }
+    this.crestU = crestU;
+    this.crestHeight = crestY;
   }
 
   /** 진행도(0..1)에 해당하는 샘플 인덱스 */
@@ -314,16 +347,25 @@ export class Track {
       this.group.add(m);
     }
 
-    // 도로 가장자리 측면(아래로 살짝) — 비어 보이는 구멍 방지
+    // 도로 가장자리 측면 — 고가 구간에서 다리 상판처럼 보이도록 두툼하게 내린다
     const edgeMat = new THREE.MeshToonMaterial({ color: this.theme.road?.edge ?? 0x58ba48, gradientMap: grad });
+    const edgeDark = new THREE.MeshToonMaterial({ color: this.theme.rails?.post ?? 0x38bdf8, gradientMap: grad });
     for (const sign of [1, -1]) {
       const g = this._ribbon({
         latA: sign * half,
         latB: sign * half,
         yA: 0.02,
-        yB: -0.5,
+        yB: -1.5,
       });
       this.group.add(new THREE.Mesh(g, edgeMat));
+      // 상판 하단 띠 (테마 포인트 색) — 다리 구조가 한층 또렷해진다
+      const g2 = this._ribbon({
+        latA: sign * (half + 0.12),
+        latB: sign * (half + 0.12),
+        yA: -1.5,
+        yB: -1.9,
+      });
+      this.group.add(new THREE.Mesh(g2, edgeDark));
     }
   }
 
@@ -715,6 +757,9 @@ export class Track {
     });
     this.scene.remove(this.group);
     this.boostPads = [];
+    this.jumpRamps = [];
+    this.boostGates = [];
+    this._animated = [];
     this.samples = [];
   }
 }

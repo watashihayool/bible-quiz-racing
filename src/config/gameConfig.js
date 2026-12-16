@@ -31,6 +31,19 @@ export const CONFIG = {
   offroadDrag: 1.0,          // 트랙 밖 감속 없음
   wallBounce: 0,
 
+  // ── 맵 기믹 · 고저차 (2026-12-16 맵 재미 업그레이드) ──────────
+  jumpGravity: 26,           // 공중 중력(m/s²)
+  jumpVelocity: 13.6,        // 점프대 수직 발사 속도 → 체공 약 1.05초 · 최고 높이 약 3.6m
+  jumpCooldown: 0.8,         // 착지 후 다시 점프대를 탈 수 있을 때까지(초)
+  jumpLandBoost: 1.5,        // 착지 보너스 부스트 시간(초)
+  jumpLandBoostMultiplier: 1.14,
+  airSteerFactor: 0.55,      // 공중에서의 조향 배율
+  slopeSpeedFactor: 1.18,    // 내리막 가속 / 오르막 감속 강도(경사 1 → 18%)
+  gateBoostDuration: 2.2,    // 부스트 게이트 통과 보상(초)
+  gateBoostMultiplier: 1.3,
+  rampTriggerLength: 13,     // 점프대 판정 구간 길이(m)
+  gateTriggerLength: 7,      // 부스트 게이트 판정 구간 길이(m)
+
   // ── 퀴즈 ─────────────────────────────────────────────────
   quizFirstDelay: 15,        // 출발 후 첫 퀴즈까지(초) — 15초마다 1회
   quizInterval: 15,          // 이후 간격(초) — 15초에 한 번씩

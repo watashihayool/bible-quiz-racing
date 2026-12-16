@@ -42,7 +42,7 @@ export class CameraRig {
     // 1인칭에서는 차체 비주얼을 통째로 숨긴다(전조등 스포트는 group에 남아 계속 켜짐)
     if (car.visuals) car.visuals.visible = !first;
 
-    const targetFov = this.baseFov + Math.min(12, speedRatio * 10) + (car.isBoosting ? 4 : 0);
+    const targetFov = this.baseFov + Math.min(12, speedRatio * 10) + (car.isBoosting ? 4 : 0) + (car.airborne ? 4.5 : 0);
     this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 3);
     this.camera.updateProjectionMatrix();
 
@@ -61,7 +61,8 @@ export class CameraRig {
     } else {
       const back = 6.9 + speedRatio * 0.9;
       if (!this._initialized) this._smoothY = pos.y;
-      this._smoothY += (pos.y - this._smoothY) * (1 - Math.exp(-10 * dt));
+      // 공중에서는 카메라가 차를 놓치지 않게 높이 추적을 조금 빠르게 한다
+      this._smoothY += (pos.y - this._smoothY) * (1 - Math.exp(-(car.airborne ? 15 : 10) * dt));
       const smoothPos = new THREE.Vector3(pos.x, this._smoothY, pos.z);
 
       const desired = smoothPos.clone().add(new THREE.Vector3(0, 3.05, 0)).addScaledVector(forward, -back);
