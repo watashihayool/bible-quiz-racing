@@ -15,6 +15,8 @@ import { Input } from './input.js';
 import { Effects } from './effects.js';
 import { QuizManager } from './quiz.js';
 import { ItemSystem, ITEM_TYPES, ITEM_KEYS } from './items.js';
+import { BananaField } from './bananaField.js';
+import { computeBananaSpot, makeBananaId } from './bananas.js';
 import { GameAudio } from './audio.js';
 import { LobbyController } from './lobby.js';
 import { PodiumStage } from './podium.js';
@@ -63,6 +65,7 @@ export class Game {
     this.world = new World(this.scene, this.track, this.theme);
     this.effects = new Effects(this.scene);
     this.podium = new PodiumStage(this.scene);
+    this.bananaField = new BananaField({ scene: this.scene, track: this.track });
 
     this.car = new Car({
       scene: this.scene,
@@ -98,6 +101,7 @@ export class Game {
     this.items.attach({
       car: this.car,
       swapWithAhead: () => this.swapWithAhead(),
+      placeBanana: () => this.placeBanana(),
       effects: {
         boostBurst: (car) => {
           this.effects.explosion(car.group.position);
@@ -141,6 +145,13 @@ export class Game {
     this.isHostOperator = false;
     this.remoteCars = new Map();
     this._netSyncT = 0;
+    this._myUid = '';
+    // 바나나 아이템(2026-12-23)
+    this._bananaSeq = 0;
+    this._seenBananaEvents = new Set();
+    this._bananaHits = new Set();
+    this._lastEventsSig = '';
+    this._lastBananaNetError = '';
 
     // 순위 계산 상태 (ranking.js 단일 기준)
     this._standings = [];
@@ -241,6 +252,9 @@ export class Game {
     if (this.isSpectator) this.car.group.visible = false; // 관전 전용이면 트랙에 내 차를 두지 않는다
     this.car.finishedAt = null;
     this.items.reset();
+    this.bananaField.reset();
+    this._bananaSeq = 0;
+    this._bananaHits.clear();
     this.podium.hide();
     this._replayBuffer = [];
     this._replaySnapT = 0;
@@ -371,6 +385,9 @@ export class Game {
     this.car.hintIndex = s.index;
     this.car.speed = Math.min(this.car.speed, CONFIG.cruiseSpeed * 0.6);
     this.car.stunTimer = 0;
+    this.car.spinTimer = 0;
+    this.car.spinDuration = 0;
+    if (this.car.visuals) this.car.visuals.rotation.y = 0;
     this.hud.showToast('트랙으로 복귀했습니다', 'good', 1400);
   }
 
@@ -402,6 +419,155 @@ export class Game {
     this.audio.boost();
     void myDist;
     return { ok: true, message: `${target.name}님과(과) 위치 교환!` };
+  }
+
+  // ── 바나나 아이템 (2026-12-23) ───────────────────────────
+  /**
+   * 내 카트 바로 뒤(진행 반대 방향 약 3.5m) 같은 좌우 위치에 바나나 껍질 설치.
+   * 멀티플레이에서는 rooms/{code}/events 에 banana 이벤트를 push 해 모든 참가자에게 동기화한다.
+   */
+  placeBanana() {
+    if (this.state !== 'racing' || this.isSpectator) {
+      return { ok: false, message: '지금은 바나나를 놓을 수 없어요' };
+    }
+    const now = Date.now();
+    const spot = computeBananaSpot({
+      progress: this.car.progress,
+      lateral: this.car.lateral,
+      trackLength: this.track.length,
+      offset: CONFIG.bananaOffset,
+    });
+    const ownerUid = this.isMultiplayer ? (this._myUid || room.user?.uid || 'me') : (this._myUid || 'me');
+    const bid = makeBananaId(ownerUid, ++this._bananaSeq, now);
+    const lifetimeMs = (this.isMultiplayer ? CONFIG.bananaLifetime : CONFIG.bananaLifetimeSolo) * 1000;
+    const evicted = this.bananaField.place({
+      bid,
+      u: spot.u,
+      lat: spot.lat,
+      ownerUid,
+      placedAt: now,
+      armAt: now + CONFIG.bananaArmDelay * 1000,
+      expiresAt: now + lifetimeMs,
+      yaw: this.car.yaw,
+    });
+    if (evicted.length) {
+      this.hud.pushEvent('바나나가 너무 많아 가장 오래된 껍질이 사라졌어요');
+    }
+    const placed = this.bananaField.get(bid);
+    if (placed) {
+      this.effects.pickup({ x: placed.x, y: placed.y + 0.4, z: placed.z }, 0xffe14d);
+    }
+    if (this.isMultiplayer) {
+      room.sendBananaPlace({ bid, u: spot.u, lat: spot.lat }).catch((err) => {
+        this._lastBananaNetError = String(err?.message || err);
+        this.hud.showToast('바나나를 서버에 올리지 못했습니다 — 연결·규칙을 확인하세요', 'warn', 5000);
+        this.hud.pushEvent('⚠ 바나나 동기화 실패 — 다른 참가자에게 보이지 않을 수 있어요');
+      });
+    }
+    return { ok: true, message: '바나나! 뒤에 껍질을 떨어뜨렸어요 🍌' };
+  }
+
+  _updateBananas(dt) {
+    const now = Date.now();
+    this.bananaField.update(dt);
+    const expired = this.bananaField.expire(now);
+    for (const b of expired) {
+      if (b && Number.isFinite(b.x)) {
+        this.effects.pickup({ x: b.x, y: b.y + 0.25, z: b.z }, 0xfff3a0);
+      }
+    }
+    if (this.car.spinTimer > 0 || this.car.stunTimer > 0 || this.car.finished) return;
+    const myUid = this._myUid || 'me';
+    const carState = {
+      x: this.car.position.x,
+      y: this.car.position.y,
+      z: this.car.position.z,
+      airborne: this.car.airborne,
+      airY: this.car.airY,
+    };
+    const hit = this.bananaField.findHit(carState, myUid, now);
+    if (hit) this._onLocalBananaHit(hit);
+  }
+
+  _onLocalBananaHit(banana) {
+    if (!banana) return;
+    const removed = this.bananaField.remove(banana.bid);
+    if (!removed) return;
+    this._bananaHits.add(banana.bid);
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    this.car.applySpinOut(CONFIG.bananaSpinDuration, { speedFactor: CONFIG.bananaHitSpeedFactor, dir });
+    this.effects.pickup({ x: removed.x, y: removed.y + 0.4, z: removed.z }, 0xffe14d);
+    this.effects.pickup({ x: removed.x, y: removed.y + 0.9, z: removed.z }, 0xfff3a0);
+    this.cameraRig.addShake(0.45);
+    this.audio.bananaHit?.();
+    this.hud.showToast('🍌 바나나를 밟았어요!', 'warn', 2000);
+    this.hud.pushEvent('🍌 바나나를 밟았어요! 스핀 아웃!');
+    this.hud.flashOverlay('danger', 450);
+    if (this.isMultiplayer) {
+      room.sendBananaHit({ bid: removed.bid, ownerUid: removed.ownerUid }).catch((err) => {
+        this._lastBananaNetError = String(err?.message || err);
+        this.hud.showToast('바나나 피격을 서버에 올리지 못했습니다', 'warn', 4000);
+      });
+    }
+  }
+
+  /**
+   * 방 스냅샷의 events 에서 바나나 설치/피격 이벤트를 반영한다(멀티플레이 실시간 동기화).
+   * 각자 자기 카트의 피격을 판정하고, 이벤트로 모든 화면의 바나나를 제거한다.
+   */
+  applyRoomEvents(events) {
+    if (!events || !this.isMultiplayer) return;
+    const keys = Object.keys(events);
+    const sig = `${keys.length}|${keys[0] || ''}|${keys[keys.length - 1] || ''}`;
+    if (sig === this._lastEventsSig) return;
+    this._lastEventsSig = sig;
+
+    const myUid = this._myUid || room.user?.uid || '';
+    const now = Date.now();
+    const lifetimeMs = CONFIG.bananaLifetime * 1000;
+    const raceStartedAt = Number(this._roomMeta?.startedAt);
+    const inRace = this.state === 'racing' || this.state === 'paused' || this.state === 'waiting_finish' || this.state === 'countdown';
+    for (const [eid, ev] of Object.entries(events)) {
+      if (this._seenBananaEvents.has(eid)) continue;
+      this._seenBananaEvents.add(eid);
+      if (!ev || !inRace) continue;
+      if (ev.type === 'banana') {
+        const bid = String(ev.bid || '').slice(0, 48);
+        const u = Number(ev.u);
+        const lat = Number(ev.lat);
+        if (!bid || !Number.isFinite(u) || !Number.isFinite(lat)) continue;
+        if (this.bananaField.has(bid) || this._bananaHits.has(bid)) continue;
+        if (String(ev.fromUid || '') === myUid) continue; // 내가 놓은 바나나는 이미 로컬에 있다
+        const at = Number(ev.at) || now;
+        if (now - at > lifetimeMs + 3000) continue; // 오래된 이벤트는 무시
+        if (at - now > 10000) continue; // 미래 시각(시계 오차) 방어
+        if (Number.isFinite(raceStartedAt) && raceStartedAt > 0 && at < raceStartedAt - 2000) continue; // 지난 경기에 놓인 바나나는 새 경기에 나오지 않게
+        this.bananaField.place({
+          bid,
+          u,
+          lat,
+          ownerUid: String(ev.fromUid || ''),
+          placedAt: at,
+          armAt: at + CONFIG.bananaArmDelay * 1000,
+          expiresAt: at + lifetimeMs,
+        });
+      } else if (ev.type === 'banana_hit') {
+        const bid = String(ev.bid || '').slice(0, 48);
+        if (!bid) continue;
+        this._bananaHits.add(bid);
+        const removed = this.bananaField.remove(bid);
+        if (removed) {
+          this.effects.pickup({ x: removed.x, y: removed.y + 0.4, z: removed.z }, 0xffe14d);
+        }
+        const victimUid = String(ev.fromUid || '');
+        if (victimUid && victimUid !== myUid) {
+          const rc = this.remoteCars.get(victimUid);
+          if (rc) rc.applySpinOut(CONFIG.bananaSpinDuration, { visualOnly: true, dir: 1 });
+          const name = rc?.name || this._players?.[victimUid]?.nickname || '다른 레이서';
+          this.hud.pushEvent(`🍌 ${name}님이 바나나를 밟았어요!`);
+        }
+      }
+    }
   }
 
   // ── 퀴즈 이벤트 ───────────────────────────────────────
@@ -637,6 +803,10 @@ export class Game {
       this._updateJumpRamps(dt);
       this._updateBoostGates(dt);
       this._updateSlipstream(dt);
+      this._updateBananas(dt);
+    } else if (racing && this.isSpectator) {
+      this.bananaField.update(dt);
+      this.bananaField.expire(Date.now());
     }
     this._smoothRemoteCars(dt);
     this.world.update(dt);
@@ -1831,6 +2001,10 @@ export class Game {
     this.world?.dispose();
     this.track = new Track(this.scene, theme);
     this.world = new World(this.scene, this.track, theme);
+    if (this.bananaField) {
+      this.bananaField.setTrack(this.track);
+      this.bananaField.reset();
+    }
 
     // 트랙을 참조하는 모든 시스템에 새 트랙을 연결
     if (this.car) {
@@ -1913,6 +2087,7 @@ export class Game {
   // ── 2단계: 온라인 멀티플레이 연동 ──────────────────────────────
   startMultiplayer({ isHost, spectator = false, myUid, players, gridOrder = null, mapId = '', quizSetIds = null, includeBaseQuiz = true }) {
     this.isMultiplayer = true;
+    this._myUid = myUid || room.user?.uid || '';
     // 방장(운영자)이 '직접 참가'를 고르면 spectator=false → 일반 레이서와 똑같이 달린다
     this.isHostOperator = !!isHost;
     this.isSpectator = !!spectator;

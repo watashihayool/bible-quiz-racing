@@ -10,6 +10,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { CONFIG, PALETTE } from '../config/gameConfig.js';
 import { glowTexture, toonGradient } from './textures.js';
 import { stepAirborne, slopeSpeedFactor } from './airPhysics.js';
+import { bananaSpinAngle } from './bananas.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const WHEEL_R = 0.42;
@@ -955,6 +956,10 @@ export class Car {
     this.airCooldown = 0;
     this.crashed = false;
     this.finished = false;
+    // 바나나 스핀 아웃 상태 (2026-12-23)
+    this.spinTimer = 0;
+    this.spinDuration = 0;
+    this.spinDir = 1;
 
     // 매 프레임 임시 객체 (GC 방지)
     this._fwd = new THREE.Vector3();
@@ -1025,6 +1030,10 @@ export class Car {
     this.airTime = 0;
     this.airCooldown = 0;
     this.finished = false;
+    this.spinTimer = 0;
+    this.spinDuration = 0;
+    this.spinDir = 1;
+    if (this.visuals) this.visuals.rotation.y = 0;
     this.group.visible = true;
     this._placeVisual(0);
   }
@@ -1096,6 +1105,23 @@ export class Car {
       this.yaw = Math.atan2(s.t.x, s.t.z);
     }
     this.group.rotation.y = this.yaw;
+    // 원격 차량의 바나나 스핀 아웃 연출 (피격 이벤트를 받은 쪽이 visualOnly 로 켠다)
+    if (this.spinTimer > 0) {
+      if (dt > 0) {
+        this.spinTimer -= dt;
+        if (this.spinTimer <= 0) {
+          this.spinTimer = 0;
+          this.spinDuration = 0;
+        }
+      }
+      this.visuals.rotation.y = bananaSpinAngle({
+        spinTimer: this.spinTimer,
+        spinDuration: this.spinDuration,
+        spinDir: this.spinDir,
+      });
+    } else if (this.visuals.rotation.y !== 0) {
+      this.visuals.rotation.y = 0;
+    }
     if (dt > 0) {
       this.wheelSpin += (this.speed / 0.42) * dt;
       for (const w of this.wheels) w.spin.rotation.x = this.wheelSpin;
@@ -1129,6 +1155,24 @@ export class Car {
   }
 
   /**
+   * 바나나 껍질을 밟았을 때의 스핀 아웃 — 빙글빙글 회전 + 순간 감속 + 조향 잠깐 방해.
+   * visualOnly 는 원격 차량 연출용(속도/부스트는 건드리지 않는다).
+   */
+  applySpinOut(duration = CONFIG.bananaSpinDuration, { speedFactor = CONFIG.bananaHitSpeedFactor, dir = 1, visualOnly = false } = {}) {
+    if (!(duration > 0)) return;
+    this.spinTimer = Math.max(this.spinTimer, duration);
+    this.spinDuration = Math.max(this.spinDuration || 0, duration);
+    this.spinDir = dir >= 0 ? 1 : -1;
+    if (!visualOnly) {
+      const f = Number.isFinite(Number(speedFactor)) ? Math.max(0.1, Math.min(1, Number(speedFactor))) : CONFIG.bananaHitSpeedFactor;
+      this.speed *= f;
+      this.boostTimer = 0;
+      this.autoTimer = 0;
+      this.steerSmooth = 0;
+    }
+  }
+
+  /**
    * @param {number} dt
    * @param {{steer:number, throttle?:boolean}} input
    * @param {boolean} racing - 카운트다운 전에는 false
@@ -1152,8 +1196,8 @@ export class Car {
 
     let steerTarget = racing ? THREE.MathUtils.clamp(input.steer || 0, -1, 1) : 0;
 
-    // 오토 드라이브: 트랙을 따라 자동 조향
-    if (this.autoTimer > 0 && racing) {
+    // 오토 드라이브: 트랙을 따라 자동 조향 (스핀 아웃 중에는 조향 불가)
+    if (this.autoTimer > 0 && racing && this.spinTimer <= 0) {
       const look = this.track.pointAt((this.progress + 0.018) % 1, 0, 0);
       const desired = Math.atan2(look.x - this.position.x, look.z - this.position.z);
       let diff = desired - this.yaw;
@@ -1169,6 +1213,15 @@ export class Car {
       this.stunTimer -= dt;
       this.speed += (0 - this.speed) * Math.min(1, 6 * dt);
       if (this.stunTimer <= 0) this.crashed = false;
+    } else if (this.spinTimer > 0) {
+      // 바나나 스핀 아웃: 조향이 잠기고 속도가 순간 크게 줄었다가 서서히 회복한다
+      this.spinTimer -= dt;
+      if (this.spinTimer <= 0) {
+        this.spinTimer = 0;
+        this.spinDuration = 0;
+      }
+      const spinTarget = CONFIG.cruiseSpeed * CONFIG.bananaSpinMinSpeedRatio;
+      this.speed += (spinTarget - this.speed) * Math.min(1, 5 * dt);
     } else if (racing) {
       let target = CONFIG.cruiseSpeed;
       if (this.boostTimer > 0) {
@@ -1192,7 +1245,7 @@ export class Car {
     }
 
     // ── 조향 ────────────────────────────────────────────────
-    if (racing && this.stunTimer <= 0) {
+    if (racing && this.stunTimer <= 0 && this.spinTimer <= 0) {
       let authority = 0.42 + 0.58 * Math.min(1, this.speed / 26);
       const offroadGrip = this.offroad ? 0.72 : 1;
       // 공중에서는 조향이 살짝 둔해진다(과하게 꺾어 벽으로 날아가지 않게)
@@ -1298,6 +1351,17 @@ export class Car {
 
     this.group.position.set(this.position.x, height + bob + this.airY, this.position.z);
     this.group.rotation.y = this.yaw;
+
+    // 바나나 스핀 아웃: 모델(visuals)만 빙글빙글 회전 — 차체 방향/진행 판정은 그대로
+    if (this.spinTimer > 0 && this.spinDuration > 0) {
+      this.visuals.rotation.y = bananaSpinAngle({
+        spinTimer: this.spinTimer,
+        spinDuration: this.spinDuration,
+        spinDir: this.spinDir,
+      });
+    } else if (this.visuals.rotation.y !== 0) {
+      this.visuals.rotation.y = 0;
+    }
 
     const speedRatio = Math.min(this.speed / CONFIG.cruiseSpeed, 1.5);
     const roll = this.steerSmooth * speedRatio * 0.085 + (this._wallRoll || 0);

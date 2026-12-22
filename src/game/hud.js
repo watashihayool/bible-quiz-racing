@@ -45,7 +45,7 @@ export class HUD {
       quizFeedback: $('quiz-feedback'),
       quizSeconds: $('quiz-seconds'),
       quizRing: $('quiz-ring'),
-      quizReveal: $('quiz-reveal'),
+      quizExplanation: $('quiz-explanation'),
       toast: $('toast'),
       fx: $('fx-overlay'),
       startScreen: $('start-screen'),
@@ -209,7 +209,7 @@ export class HUD {
     this.el.quizQuestion.textContent = question.q;
     this.el.quizFeedback.textContent = '';
     this.el.quizFeedback.className = 'quiz-feedback';
-    this.el.quizReveal.textContent = '';
+    this.el.quizExplanation.textContent = '';
     this.el.quizChoices.innerHTML = '';
 
     question.choices.forEach((text, i) => {
@@ -263,7 +263,7 @@ export class HUD {
       } else {
         this.el.quizFeedback.textContent = result.reason === 'timeout' ? '시간 초과! 차가 폭발합니다 💥' : '오답! 차가 폭발합니다 💥';
       }
-      this.el.quizReveal.textContent = result.explanation || '';
+      this.el.quizExplanation.textContent = result.explanation || '';
     }
   }
 

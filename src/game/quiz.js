@@ -6,7 +6,6 @@
  * · 모든 참가자에게 "같은 문제, 같은 시점"을 주기 위해 다음 단계에서는 서버가
  *   quizId/startedAt/correctIndex를 내려주고, 클라이언트는 판정만 요청한다.
  *   (지금은 로컬 판정 — net/index.js 의 submitAnswer 계약 참고)
- * · 정답을 알려 주는 아이템은 2026-12-16 운영자 요청으로 제거됐다(문제는 항상 정상 출제).
  */
 import { CONFIG } from '../config/gameConfig.js';
 import { QUESTIONS } from '../data/quizzes.js';
@@ -203,11 +202,6 @@ export class QuizManager {
     this.onEvent({ type: 'resolve', ...this.result, question: this.current });
     this._stopVoice();
     return this.result;
-  }
-
-  /** 정답 공개 아이템은 제거됐다 — 남아 있는 호출이 있어도 아무 일도 하지 않는다 */
-  revealAnswerNext() {
-    return false;
   }
 
   get accuracy() {

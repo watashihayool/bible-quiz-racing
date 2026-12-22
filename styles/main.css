@@ -325,6 +325,8 @@ html, body {
 .item-slot.boost .item-icon { filter: drop-shadow(0 0 8px #ffa83e); }
 .item-slot.change { border-color: rgba(255, 62, 165, 0.6); }
 .item-slot.auto { border-color: rgba(143, 123, 255, 0.7); }
+.item-slot.banana { border-color: rgba(255, 225, 77, 0.78); box-shadow: 0 0 20px rgba(255, 225, 77, 0.28); }
+.item-slot.banana .item-icon { filter: drop-shadow(0 0 8px #ffe14d); }
 .item-hint { font-size: 10px; color: var(--ink-dim); letter-spacing: 0.1em; }
 
 /* ── 키 안내 ──────────────────────────────────────────────────────────── */

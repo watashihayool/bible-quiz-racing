@@ -1,11 +1,11 @@
 /**
- * game/items.js — 아이템 3종 상태머신 (최대 2개 보유 · F 사용)
+ * game/items.js — 아이템 4종 상태머신 (최대 2개 보유 · F 사용)
  *
  * BOOST   : 4초 속도 증가
  * CHANGE  : 바로 앞 상대와 위치 교환 (1위 사용 불가)
  * AUTO    : 5초 자동 주행 + 추월
+ * BANANA  : 내 카트 바로 뒤에 바나나 껍질 설치 (밟은 상대는 스핀 아웃)
  *
- * 정답을 알려 주는 아이템(정답 공개)은 2026-12-16 운영자 요청으로 게임에서 완전히 제거했다.
  * 실제 발동 효과는 Car / Game 에 연결되어 즉시 동작한다.
  * 다음 단계에서는 net.useItem() 로 서버 검증 후 브로드캐스트한다.
  */
@@ -15,19 +15,21 @@ export const ITEM_TYPES = {
   boost: { key: 'boost', name: '부스터', icon: '🔥', className: 'boost', color: '#ffb44d', desc: '4초간 속도 폭발' },
   change: { key: 'change', name: '체인지', icon: '⇄', className: 'change', color: '#ff3ea5', desc: '앞 상대와 위치 교환' },
   auto: { key: 'auto', name: '오토 드라이브', icon: '🤖', className: 'auto', color: '#8f7bff', desc: '5초 자동 주행' },
+  banana: { key: 'banana', name: '바나나', icon: '🍌', className: 'banana', color: '#ffe14d', desc: '뒤에 껍질을 떨어뜨려 상대를 스핀 아웃' },
 };
 
 export const ITEM_KEYS = Object.keys(ITEM_TYPES);
 
 /**
  * 순위별 아이템 드롭 확률표 — 1등은 체인지가 나오지 않고, 뒤일수록 체인지가 늘어난다.
- * (정답 공개 아이템이 빠지면서 부스터·오토 드라이브 쪽으로 확률을 다시 나눴다)
+ * 바나나(2026-12-23 추가)는 모든 순위에서 14~16% 확률로 나온다.
+ * 각 표의 합은 정확히 1.0 이다.
  */
 export const DROP_TABLE_BY_RANK = {
-  leader: [['boost', 0.80], ['auto', 0.20]],
-  second: [['boost', 0.45], ['change', 0.25], ['auto', 0.30]],
-  third: [['boost', 0.40], ['change', 0.35], ['auto', 0.25]],
-  behind: [['change', 0.45], ['boost', 0.35], ['auto', 0.20]],
+  leader: [['boost', 0.68], ['auto', 0.18], ['banana', 0.14]],
+  second: [['boost', 0.38], ['change', 0.22], ['auto', 0.24], ['banana', 0.16]],
+  third: [['boost', 0.34], ['change', 0.30], ['auto', 0.20], ['banana', 0.16]],
+  behind: [['change', 0.42], ['boost', 0.28], ['auto', 0.14], ['banana', 0.16]],
 };
 
 /** 순위(1부터)에 맞는 아이템 하나를 뽑는다. Three.js/DOM 에 의존하지 않는 순수 함수. */
@@ -58,7 +60,7 @@ export class ItemSystem {
     this.usedCount = 0;
   }
 
-  /** game.js가 연결: { car, quiz, swapWithAhead, effects } */
+  /** game.js가 연결: { car, quiz, swapWithAhead, placeBanana, effects } */
   attach(context) {
     this.context = context;
   }
@@ -93,7 +95,7 @@ export class ItemSystem {
     const type = this.slots[0];
     if (!type) return { ok: false, message: '아이템이 없어요' };
 
-    const { car, swapWithAhead, effects } = this.context;
+    const { car, swapWithAhead, placeBanana, effects } = this.context;
     let result = { ok: true, type, message: '' };
 
     switch (type) {
@@ -118,6 +120,15 @@ export class ItemSystem {
         car.applyAutoDrive(CONFIG.autoDriveDuration);
         result.message = '오토 드라이브! 5초 자동 주행';
         break;
+      case 'banana': {
+        const placed = placeBanana?.();
+        if (!placed || !placed.ok) {
+          // 설치하지 못하면 슬롯을 소모하지 않는다
+          return { ok: false, type, message: placed?.message || '지금은 바나나를 놓을 수 없어요' };
+        }
+        result.message = placed.message || '바나나! 뒤에 껍질을 떨어뜨렸어요 🍌';
+        break;
+      }
       default:
         return { ok: false, message: '알 수 없는 아이템' };
     }

@@ -716,6 +716,9 @@ export class LobbyController {
       this.game.finishMultiplayer();
     }
 
+    // 바나나 설치/피격 등 1회성 이벤트 동기화 (rooms/{code}/events) — 경기 상태 전환 뒤에 처리
+    if (this.activeMatch) this.game.applyRoomEvents?.(snap.events);
+
     // 원격 참가자 동기화는 초당 15회로 제한 (보간이 사이를 채운다)
     if (this.activeMatch && now - (this._lastSyncT || 0) >= 66) {
       this._lastSyncT = now;

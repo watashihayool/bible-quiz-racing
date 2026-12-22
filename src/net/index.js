@@ -524,15 +524,39 @@ export class RoomClient {
     await update(ref(db, `rooms/${this.roomCode}/players/${this.user.uid}`), payload);
   }
 
-  async sendEvent({ type, toUid = '' }) {
+  /**
+   * 1회성 방 이벤트를 rooms/{code}/events 에 push 한다.
+   * 게시된 보안 규칙: events 는 로그인 사용자 누구나 쓰기 가능하고
+   * type(≤24자)·fromUid(auth.uid)·toUid·at 네 필드를 검증한다.
+   * 바나나 위치처럼 추가 정보가 필요하면 extra 로 넘긴다(규칙상 자식 검증이 없어 그대로 허용).
+   */
+  async sendEvent({ type, toUid = '', extra = null, ...rest }) {
     if (!this.roomCode || !this.user) return;
     const { db } = getFirebase();
-    await push(ref(db, `rooms/${this.roomCode}/events`), {
-      type,
+    const payload = {
+      type: String(type || '').slice(0, 24),
       fromUid: this.user.uid,
-      toUid,
+      toUid: String(toUid || '').slice(0, 64),
       at: Date.now(),
-    });
+    };
+    const fields = { ...(extra && typeof extra === 'object' ? extra : {}), ...rest };
+    for (const [k, v] of Object.entries(fields)) {
+      if (k === 'type' || k === 'fromUid' || k === 'toUid' || k === 'at') continue;
+      if (typeof v === 'string') payload[k] = v.slice(0, 48);
+      else if (typeof v === 'number' && Number.isFinite(v)) payload[k] = Math.round(v * 10000) / 10000;
+      else if (typeof v === 'boolean') payload[k] = v;
+    }
+    await push(ref(db, `rooms/${this.roomCode}/events`), payload);
+  }
+
+  /** 바나나 설치 이벤트 — 위치(진행도 u, 좌우 lat)와 고유 id 를 events 에 기록 */
+  async sendBananaPlace({ bid, u, lat }) {
+    return this.sendEvent({ type: 'banana', extra: { bid, u, lat } });
+  }
+
+  /** 바나나 피격 이벤트 — 밟은 사람(fromUid)이 설치한 사람(toUid)에게 알리고 양쪽에서 제거 */
+  async sendBananaHit({ bid, ownerUid = '' }) {
+    return this.sendEvent({ type: 'banana_hit', toUid: ownerUid || '', extra: { bid } });
   }
 
   async submitResult({ finishTime, correct, total, rank }) {

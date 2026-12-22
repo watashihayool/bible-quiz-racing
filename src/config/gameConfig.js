@@ -61,6 +61,18 @@ export const CONFIG = {
   pickupCooldown: 11,        // 같은 아이템 재등장까지(초)
   pickupRadius: 1.95,        // 실제 차체와 상자 크기에 맞춘 판정 반경
 
+  // ── 바나나 아이템 (2026-12-23 추가) ─────────────────────────
+  bananaOffset: 3.5,            // 내 카트 바로 뒤(진행 반대 방향) 설치 거리(m)
+  bananaHitRadius: 2.4,         // 밟음 판정 반경(m)
+  bananaArmDelay: 1.5,          // 설치 직후 본인에게 안 맞는 안전 시간(초)
+  bananaLifetime: 45,           // 멀티플레이 바나나 유지 시간(초)
+  bananaLifetimeSolo: 120,      // 싱글 연습 — 한 바퀴(약 100초) 돌아와 밟아 볼 수 있게
+  bananaMaxCount: 12,           // 방당 최대 개수(FIFO 로 가장 오래된 것 정리)
+  bananaSpinDuration: 1.35,     // 스핀 아웃(빙글빙글) 지속 시간(초)
+  bananaSpinTurns: 2,           // 스핀 아웃 회전 수
+  bananaHitSpeedFactor: 0.42,   // 밟은 순간 속도 배율
+  bananaSpinMinSpeedRatio: 0.34, // 스핀 중 속도(순항 속도 대비) — 순간 감속 후 서서히 회복
+
   // ── 연속 정답 보너스 ─────────────────────────────────────
   streakTiers: [
     { count: 3, boost: 2 },

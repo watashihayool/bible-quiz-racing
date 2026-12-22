@@ -1,7 +1,7 @@
 /**
  * game/pickups.js — 트랙 위 동글동글 파스텔 아이템 상자
  * 순위에 따라 아이템 확률을 동적으로 조절한다(1등일 때는 체인지 미출현).
- * 정답을 알려 주는 아이템은 없고 부스터·체인지·오토 드라이브 3종만 나온다.
+ * 나오는 아이템: 부스터 · 체인지 · 오토 드라이브 · 바나나 4종.
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';

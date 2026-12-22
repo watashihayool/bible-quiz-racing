@@ -143,6 +143,13 @@ export class GameAudio {
     this._tone({ freq: 1180, dur: 0.16, type: 'triangle', gain: 0.1, delay: 0.09 });
   }
 
+  /** 바나나를 밟았을 때 — 미끄러지는 '삐빙~' + 톡 튀는 소리 */
+  bananaHit() {
+    this._tone({ freq: 640, dur: 0.42, type: 'triangle', gain: 0.16, sweepTo: 170 });
+    this._tone({ freq: 150, dur: 0.26, type: 'square', gain: 0.09, sweepTo: 70, delay: 0.05 });
+    this._noise({ dur: 0.22, gain: 0.09, filterFreq: 1600, type: 'bandpass' });
+  }
+
   correct() {
     // 퀴즈 사운드 비활성화 요청 반영
   }
