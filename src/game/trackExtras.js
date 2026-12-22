@@ -91,6 +91,7 @@ export function buildTrackExtras(track) {
 
   track.jumpRamps = [];
   track.boostGates = [];
+  track.bumpers = [];
   track._animated = [];
 
   // ── 1. 고저차 구간을 받쳐 주는 다리 기둥 ────────────────────
@@ -100,9 +101,9 @@ export function buildTrackExtras(track) {
   const crest = track.crestU ?? -1;
   const rampSpots = pickSpots(track, {
     count: 4,
-    minGap: 0.15,
-    straightness: 0.978,
-    maxSlope: 0.06,
+    minGap: 0.14,
+    straightness: 0.955,
+    maxSlope: 0.065,
     avoid: [0, 0.335, 0.67, 0.47, 0.485, 0.5, 0.515, 0.53, crest],
     avoidGap: 0.032,
   });
@@ -124,10 +125,336 @@ export function buildTrackExtras(track) {
   // ── 4. 빛의 터널 ──────────────────────────────────────────
   buildLightTunnel(track, 0.735, { tunnelColor, grad });
 
-  // ── 5. 결승선 응원 깃발 ───────────────────────────────────
+  // ── 5. 무빙 카툰 범퍼 (2026-12-23) — 느리게 좌우로 움직이는 공정 장애물 ──
+  buildBumpers(track, {
+    grad,
+    theme,
+    avoidUs: [...rampSpots.map((r) => r.u), ...gateSpots.map((g) => g.u), 0.735, 0.47, 0.485, 0.5, 0.515, 0.53, crest],
+  });
+
+  // ── 6. 코너 셰브론 표지판 + 체커 연석 블록 (2026-12-23) ──
+  buildCornerMarkers(track, { grad, theme });
+
+  // ── 7. 결승선 축제 존 (응원 깃발 + 관중석) ────────────────
   buildFinishFlags(track, grad, theme.rails?.stripe ?? 0xffc947);
+  buildFestivalZone(track, { grad, theme });
 
   return track;
+}
+
+/**
+ * 무빙 카툰 범퍼 — 정해진 구간에서 좌우로 부드럽게 미끄러진다.
+ * 부딪히면 살짝 튕기고 잠깐 감속될 뿐, 끼이거나 트랙 밖으로 떨어지지 않는다.
+ */
+function buildBumpers(track, { grad, theme, avoidUs = [] }) {
+  const themeAccent = theme?.gimmick?.gate ?? 0xfacc15;
+  const palette = [0xff5a5f, 0x38bdf8, themeAccent, 0x4ade80];
+  let spots = pickSpots(track, {
+    count: 4,
+    uStart: 0.14,
+    uEnd: 0.92,
+    minGap: 0.17,
+    straightness: 0.952,
+    maxSlope: 0.085,
+    avoid: [...avoidUs, 0, 0.03, 0.98, 0.47, 0.485, 0.5, 0.515],
+    avoidGap: 0.04,
+  });
+  // 후보가 부족하면(새 시케인 구간) 검증된 기본 위치로 채운다
+  if (spots.length < 4) {
+    const fallback = [0.165, 0.56, 0.57, 0.58, 0.445, 0.865, 0.625, 0.72];
+    for (const u of fallback) {
+      if (spots.length >= 4) break;
+      const near = avoidUs.some((au) => Math.abs(((u - au + 1.5) % 1) - 0.5) < 0.025) || spots.some((p) => Math.abs(((u - p.u + 1.5) % 1) - 0.5) < 0.11);
+      if (!near) spots.push({ u });
+    }
+    spots.sort((a, b) => a.u - b.u);
+  }
+
+  const bodyGeo = new RoundedBoxGeometry(3.2, 1.3, 1.8, 4, 0.45);
+  const bandGeo = new RoundedBoxGeometry(3.45, 0.42, 2.0, 3, 0.21);
+  const eyeGeo = new THREE.SphereGeometry(0.36, 12, 10);
+  const pupilGeo = new THREE.SphereGeometry(0.17, 10, 8);
+  const shadowGeo = new THREE.CircleGeometry(2.2, 20);
+  shadowGeo.rotateX(-Math.PI / 2);
+  shadowGeo.scale(1, 1, 0.72);
+  const bandMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+  const shadowMat = new THREE.MeshBasicMaterial({ color: 0x10223a, transparent: true, opacity: 0.24, depthWrite: false });
+
+  spots.forEach((spot, i) => {
+    const sample = track.sampleAt(spot.u);
+    const group = new THREE.Group();
+    group.name = `bumper:${spot.u.toFixed(3)}`;
+    const bodyMat = new THREE.MeshToonMaterial({ color: palette[i % palette.length], gradientMap: grad });
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    body.castShadow = true;
+    group.add(body);
+    const band = new THREE.Mesh(bandGeo, bandMat);
+    band.position.y = -0.52;
+    band.castShadow = true;
+    group.add(band);
+    // 눈은 진행 반대쪽(-Z) — 달려오는 카트를 마주 본다
+    for (const sx of [-1, 1]) {
+      const eye = new THREE.Mesh(eyeGeo, eyeMat);
+      eye.position.set(sx * 0.74, 0.24, -0.84);
+      eye.scale.set(1, 1, 0.5);
+      group.add(eye);
+      const pupil = new THREE.Mesh(pupilGeo, pupilMat);
+      pupil.position.set(sx * 0.74, 0.22, -1.0);
+      pupil.scale.set(1, 1, 0.5);
+      group.add(pupil);
+    }
+    const shadow = new THREE.Mesh(shadowGeo, shadowMat);
+    shadow.position.y = -0.73;
+    group.add(shadow);
+
+    const b = {
+      u: spot.u,
+      sample,
+      range: 6.6,
+      speed: 1.15 + i * 0.14,
+      phase: i * 1.9,
+      lateral: 0,
+      position: new THREE.Vector3(),
+      radius: 2.15,
+      cooldown: 0,
+    };
+    b.position.copy(sample.p);
+    group.position.set(b.position.x, b.position.y + 0.75, b.position.z);
+    group.rotation.y = Math.atan2(sample.t.x, sample.t.z);
+    track.group.add(group);
+    track.bumpers.push(b);
+    track._animated.push({ type: 'bumper', mesh: group, bumper: b });
+  });
+}
+
+/** 코너 셰브론 표지 텍스처 — 좌회전/우회전 화살표 */
+function cornerChevronTexture(theme, dir) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 192;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 256, 192);
+  const accent = theme?.gimmick?.gateCss || '#fde047';
+  g.fillStyle = 'rgba(10, 20, 38, 0.78)';
+  g.beginPath();
+  g.roundRect ? g.roundRect(6, 6, 244, 180, 22) : g.rect(6, 6, 244, 180);
+  g.fill();
+  g.lineWidth = 6;
+  g.strokeStyle = accent;
+  g.stroke();
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.strokeStyle = accent;
+  g.lineWidth = 20;
+  for (let k = 0; k < 3; k++) {
+    const x0 = (dir > 0 ? 168 : 88) + (dir > 0 ? -1 : 1) * k * 0;
+    const off = k * 38;
+    g.beginPath();
+    if (dir > 0) {
+      // 왼쪽을 가리키는 ‹ 모양
+      g.moveTo(x0 - off, 42);
+      g.lineTo(x0 - 44 - off, 96);
+      g.lineTo(x0 - off, 150);
+    } else {
+      // 오른쪽을 가리키는 › 모양
+      g.moveTo(x0 + off, 42);
+      g.lineTo(x0 + 44 + off, 96);
+      g.lineTo(x0 + off, 150);
+    }
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * 코너 표지판 + 체크무늬 커브 블록 — 곡률이 큰 구간을 찾아 연석과
+ * 바깥쪽 셰브론 보드로 “여기서 꺾어!”를 한눈에 보여 준다.
+ */
+function buildCornerMarkers(track, { grad, theme }) {
+  const N = track.N;
+  const S = track.samples;
+  const accent = theme?.gimmick?.gate ?? 0xfacc15;
+  const half = CONFIG.roadWidth / 2;
+  const turnAt = (i) => {
+    const a = S[(i - 7 + N) % N].t;
+    const b = S[(i + 7) % N].t;
+    const dot = Math.max(-1, Math.min(1, a.x * b.x + a.z * b.z));
+    const l = S[i].l;
+    const d = (b.x - a.x) * l.x + (b.z - a.z) * l.z;
+    return { ang: Math.acos(dot), dir: d >= 0 ? 1 : -1 }; // dir +1 = 좌회전
+  };
+
+  // 샘플별 곡률/회전 방향
+  const info = new Array(N);
+  for (let i = 0; i < N; i++) info[i] = turnAt(i);
+
+  // 1) 체크무늬 커브 블록 (바깥쪽 연석 위) — 인스턴스 1개
+  const blockSpots = [];
+  for (let i = 0; i < N; i += 2) {
+    const inf = info[i];
+    if (inf.ang < 0.3) continue; // 급코너가 아닌 완만한 구간은 생략
+    const s = S[i];
+    const side = -inf.dir; // 바깥쪽
+    blockSpots.push({ s, side, alt: (blockSpots.length % 5) < 2 });
+    if (blockSpots.length >= 260) break;
+  }
+  if (blockSpots.length) {
+    const blockGeo = new THREE.BoxGeometry(2.6, 0.22, 1.35);
+    const blockMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad });
+    const blocks = new THREE.InstancedMesh(blockGeo, blockMat, blockSpots.length);
+    blocks.frustumCulled = false;
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    blockSpots.forEach((b, i) => {
+      const lat = b.side * (half + CONFIG.curbWidth * 0.55);
+      dummy.position.copy(b.s.p).addScaledVector(b.s.l, lat);
+      dummy.position.y += 0.17;
+      dummy.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), b.s.t);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      blocks.setMatrixAt(i, dummy.matrix);
+      blocks.setColorAt(i, col.setHex(b.alt ? accent : 0xffffff));
+    });
+    blocks.instanceMatrix.needsUpdate = true;
+    if (blocks.instanceColor) blocks.instanceColor.needsUpdate = true;
+    track.group.add(blocks);
+  }
+
+  // 2) 코너 바깥쪽 셰브론 보드 — 연속된 급코너 구간마다 2~3개
+  const runs = [];
+  let i0 = 0;
+  // 배열이 꼬리→머리로 이어지는 경우를 피하려고 시작점을 가장 완만한 곳으로 잡는다
+  let flat = 0;
+  for (let i = 0; i < N; i++) if (info[i].ang < info[flat].ang) flat = i;
+  i0 = flat;
+  let run = [];
+  for (let k = 1; k <= N; k++) {
+    const idx = (i0 + k) % N;
+    if (info[idx].ang > 0.3) {
+      run.push(idx);
+    } else if (run.length) {
+      if (run.length >= 5) runs.push(run);
+      run = [];
+    }
+  }
+  if (run.length >= 5) runs.push(run);
+
+  const boardSpots = [];
+  for (const r of runs) {
+    const dir = info[r[Math.floor(r.length / 2)]].dir;
+    const picks = r.length >= 18 ? [0.18, 0.5, 0.82] : [0.28, 0.72];
+    for (const f of picks) {
+      const idx = r[Math.min(r.length - 1, Math.floor(f * (r.length - 1)))];
+      boardSpots.push({ s: S[idx], dir, side: -dir });
+    }
+  }
+  if (!boardSpots.length) return;
+  const capped = boardSpots.slice(0, 36);
+  const boardGeo = new THREE.PlaneGeometry(2.9, 2.3);
+  const postGeo = new THREE.CylinderGeometry(0.13, 0.16, 3.4, 6);
+  const postMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad });
+  const matL = new THREE.MeshBasicMaterial({ map: cornerChevronTexture(theme, 1), transparent: true, toneMapped: false, side: THREE.DoubleSide });
+  const matR = new THREE.MeshBasicMaterial({ map: cornerChevronTexture(theme, -1), transparent: true, toneMapped: false, side: THREE.DoubleSide });
+  const lefts = capped.filter((b) => b.dir > 0).length;
+  const rights = capped.length - lefts;
+  const boardsL = new THREE.InstancedMesh(boardGeo, matL, Math.max(1, lefts));
+  const boardsR = new THREE.InstancedMesh(boardGeo, matR, Math.max(1, rights));
+  const posts = new THREE.InstancedMesh(postGeo, postMat, capped.length);
+  boardsL.frustumCulled = false;
+  boardsR.frustumCulled = false;
+  posts.frustumCulled = false;
+  const dummy = new THREE.Object3D();
+  const q1 = new THREE.Quaternion();
+  const q2 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+  let nl = 0, nr = 0, np = 0;
+  for (const b of capped) {
+    const lat = b.side * (CONFIG.railOffset + 2.7);
+    const base = b.s.p.clone().addScaledVector(b.s.l, lat);
+    q1.setFromUnitVectors(new THREE.Vector3(0, 0, 1), b.s.t);
+    dummy.position.set(base.x, base.y + 3.25, base.z);
+    dummy.quaternion.copy(q1).multiply(q2);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    if (b.dir > 0) boardsL.setMatrixAt(nl++, dummy.matrix);
+    else boardsR.setMatrixAt(nr++, dummy.matrix);
+
+    dummy.position.set(base.x, base.y + 1.55, base.z);
+    dummy.quaternion.identity();
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    posts.setMatrixAt(np++, dummy.matrix);
+  }
+  boardsL.count = nl;
+  boardsR.count = nr;
+  posts.count = np;
+  boardsL.instanceMatrix.needsUpdate = true;
+  boardsR.instanceMatrix.needsUpdate = true;
+  posts.instanceMatrix.needsUpdate = true;
+  track.group.add(boardsL, boardsR, posts);
+}
+
+/** 결승선 축제 존 — 양옆 계단식 관중석과 형형색색 관중(인스턴스) */
+function buildFestivalZone(track, { grad, theme }) {
+  const accent = theme?.gimmick?.gate ?? 0xfacc15;
+  const accentCss = theme?.gimmick?.gateCss || '#fde047';
+  const us = [0.948, 0.964, 0.98, 0.996, 0.012, 0.028];
+  const stands = [];
+  for (const u of us) {
+    for (const side of [1, -1]) stands.push({ u: ((u % 1) + 1) % 1, side });
+  }
+  const tierGeo = new THREE.BoxGeometry(2.35, 0.72, 9.2);
+  const tierMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad });
+  const tiers = new THREE.InstancedMesh(tierGeo, tierMat, stands.length * 3);
+  tiers.frustumCulled = false;
+  const headGeo = new THREE.SphereGeometry(0.3, 7, 6);
+  const headMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad });
+  const perTier = 6;
+  const heads = new THREE.InstancedMesh(headGeo, headMat, stands.length * 3 * perTier);
+  heads.frustumCulled = false;
+  const palette = [0xff6b9d, 0x38bdf8, 0xfacc15, 0x4ade80, 0xa78bfa, 0xff8a3c, accent, 0xffffff];
+  const dummy = new THREE.Object3D();
+  const col = new THREE.Color();
+  let nt = 0, nh = 0;
+  for (const st of stands) {
+    const s = track.sampleAt(st.u);
+    for (let k = 0; k < 3; k++) {
+      const lat = st.side * (CONFIG.railOffset + 4.5 + k * 1.25);
+      const base = s.p.clone().addScaledVector(s.l, lat);
+      const y = base.y + 0.62 + k * 0.78;
+      dummy.position.set(base.x, y, base.z);
+      dummy.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), s.t);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      tiers.setMatrixAt(nt, dummy.matrix);
+      tiers.setColorAt(nt, col.setHex(k === 0 ? 0xffffff : (k === 1 ? accent : 0xffffff)));
+      nt++;
+      for (let j = 0; j < perTier; j++) {
+        const along = (j - (perTier - 1) / 2) * 1.35;
+        const hx = base.x + s.t.x * along + s.l.x * st.side * 0.85;
+        const hz = base.z + s.t.z * along + s.l.z * st.side * 0.85;
+        dummy.position.set(hx, y + 0.62, hz);
+        dummy.quaternion.identity();
+        dummy.scale.set(1, 1.15, 1);
+        dummy.updateMatrix();
+        heads.setMatrixAt(nh, dummy.matrix);
+        heads.setColorAt(nh, col.setHex(palette[(nh * 3 + k + j) % palette.length]));
+        nh++;
+      }
+    }
+  }
+  tiers.count = nt;
+  heads.count = nh;
+  tiers.instanceMatrix.needsUpdate = true;
+  heads.instanceMatrix.needsUpdate = true;
+  if (tiers.instanceColor) tiers.instanceColor.needsUpdate = true;
+  if (heads.instanceColor) heads.instanceColor.needsUpdate = true;
+  track.group.add(tiers, heads);
+  void accentCss;
 }
 
 /** 도로가 지면에서 높이 떠 있는 구간(고개·다리) 아래에 기둥을 세운다 */

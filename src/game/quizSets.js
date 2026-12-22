@@ -253,6 +253,31 @@ export function validateSetForSave({ name, questions }) {
   return { ok: true, name: cleanName, questions: cleaned };
 }
 
+/**
+ * 세트 선택 객체를 표준 형태({ includeBase, setIds })로 바꾼다.
+ * UI(renderQuizPicker)는 { includeBase, setIds } 를 쓰고, Firebase meta 는
+ * { includeBaseQuiz, quizSetIds } 라는 이름을 쓴다 — 둘 다 받아 하나로 맞춰
+ * lobby → room.setQuizSets 사이의 이름 불일치로 선택이 지워지는 문제를 막는다.
+ */
+export function normalizeSelection(sel = {}) {
+  const src = sel && typeof sel === 'object' ? sel : {};
+  const idsSource = Array.isArray(src.setIds)
+    ? src.setIds
+    : Array.isArray(src.quizSetIds)
+      ? src.quizSetIds
+      : [];
+  const setIds = [];
+  for (const raw of idsSource) {
+    const id = String(raw ?? '').trim();
+    if (id && !setIds.includes(id)) setIds.push(id);
+  }
+  const includeBaseRaw = src.includeBase !== undefined ? src.includeBase : src.includeBaseQuiz;
+  return {
+    includeBase: includeBaseRaw !== false,
+    setIds: setIds.slice(0, MAX_SETS),
+  };
+}
+
 /** 세트 선택 라벨 (UI·HUD 공용) */
 export function describeSelection({ includeBase = true, sets = [], setIds = null } = {}) {
   const chosen = Array.isArray(setIds)

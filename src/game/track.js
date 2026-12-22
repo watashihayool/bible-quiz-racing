@@ -22,16 +22,21 @@ const UP = new THREE.Vector3(0, 1, 0);
 // 2026-12-16 ②  "맵 좀 더 재미있으면 좋겠어" — 높이(y) 프로파일을 크게 키워
 //  구름 고개(약 34m) → 계곡 → 두 번째 고개(약 30m) → 완만한 내리막의
 //  롤러코스터 같은 고저차를 만들었다. 높이만 바꿔 x/z 도형과 코너는 그대로다.
-const TRACK_SCALE = 1.82;
+// 2026-12-23 맵 개편(카트라이더·마리오카트 참고): 출발 직선에 연속 S자 시케인을 넣고,
+// 후반 구간에 롤러코스터 같은 오르내림 웨이브를 더했다. 다시 TRACK_SCALE 로 길이를
+// 약 4,514m 에 맞춰 5차선 기본 주행 감각은 그대로 유지한다.
+const TRACK_SCALE = 1.794;
 const RAW_CONTROL_POINTS = [
   [0, 0, 0],
-  [125, 0.0, -2],
-  [245, 3.0, -30],
-  [335, 10.0, -105],
-  [310, 19.0, -205],
-  [215, 27.0, -265], // ☁️ 구름 고개 정상
-  [105, 17.0, -245],
-  [38, 7.5, -175],
+  [118, 0.0, 0],
+  [176, 1.2, -10],   // 🏁 시케인 S1 (왼쪽)
+  [236, 3.2, 2],     // 🏁 시케인 S2 (오른쪽)
+  [296, 7.0, -18],   // 🏁 시케인 S3 (다시 왼쪽) → 대커브 진입
+  [342, 12.0, -104],
+  [312, 19.5, -204],
+  [214, 27.0, -264], // ☁️ 구름 고개 정상
+  [106, 17.0, -244],
+  [40, 7.5, -175],
   [-28, 3.5, -135],
   [-110, 2.0, -165],
   [-165, 6.5, -248],
@@ -40,17 +45,60 @@ const RAW_CONTROL_POINTS = [
   [-445, 15.0, -210],
   [-420, 6.0, -110],
   [-345, 3.0, -55],
-  [-275, 6.0, -95],
-  [-225, 3.5, -25],
-  [-280, 2.0, 48],
+  [-275, 8.5, -95],  // 🎢 웨이브 오르막
+  [-225, 2.5, -25],  // 🎢 웨이브 내리막
+  [-280, 6.5, 48],
   [-370, 1.5, 95],
-  [-345, 3.0, 175],
+  [-345, 3.5, 175],
   [-235, 2.0, 165],
   [-145, 1.0, 95],
   [-72, 0.3, 18],
   [-22, 0, 2],
 ];
 const CONTROL_POINTS = RAW_CONTROL_POINTS.map(([x, y, z]) => [x * TRACK_SCALE, y, z * TRACK_SCALE]);
+
+/** 부스트 패드 위에 올리는 발광 화살표 텍스처 (노란 ∧∧∧) */
+function boostPadTexture(theme = {}) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 384;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 256, 384);
+  const accent = theme?.gimmick?.gateCss || '#fde047';
+  // 어두운 판 + 밝은 테두리
+  g.fillStyle = 'rgba(8, 18, 36, 0.55)';
+  g.beginPath();
+  g.roundRect ? g.roundRect(8, 8, 240, 368, 34) : g.rect(8, 8, 240, 368);
+  g.fill();
+  g.lineWidth = 8;
+  g.strokeStyle = accent;
+  g.stroke();
+  // 위쪽(전진 방향)을 향하는 화살표 세 줄
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  for (let k = 0; k < 3; k++) {
+    const cy = 110 + k * 95;
+    g.strokeStyle = accent;
+    g.lineWidth = 24;
+    g.beginPath();
+    g.moveTo(52, cy + 44);
+    g.lineTo(128, cy - 40);
+    g.lineTo(204, cy + 44);
+    g.stroke();
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 9;
+    g.beginPath();
+    g.moveTo(66, cy + 34);
+    g.lineTo(128, cy - 30);
+    g.lineTo(190, cy + 34);
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 // 갈림길 없음 — 처음부터 끝까지 단일 5차선 트랙
 
@@ -84,9 +132,10 @@ export class Track {
     this._buildCheckpoints();
     this._buildRainbowArches();
     this._buildArrows();
-    this._buildBoostPads();
-    // 점프대·부스트 게이트·빛의 터널·다리 기둥 (2026-12-16 맵 재미 업그레이드)
+    // 점프대·부스트 게이트·빛의 터널·무빙 범퍼·코너 표지·관중석 (2026-12-23 맵 개미)
     buildTrackExtras(this);
+    // 부스트 패드는 점프대·게이트·범퍼 위치를 피해 배치한다
+    this._buildBoostPads();
   }
 
   /** 기믹 장식 애니메이션 — 매 프레임 게임 루프에서 호출한다 */
@@ -103,6 +152,16 @@ export class Track {
         item.mesh.material.opacity = 0.55 + Math.sin(t * 3.2) * 0.25;
       } else if (item.type === 'landing') {
         item.mesh.material.opacity = 0.45 + Math.sin(t * 3 + item.phase) * 0.28;
+      } else if (item.type === 'boostpad') {
+        item.mesh.material.opacity = 0.72 + Math.sin(t * 5 + item.phase) * 0.22;
+      } else if (item.type === 'bumper') {
+        const b = item.bumper;
+        const lat = Math.sin(t * b.speed + b.phase) * b.range;
+        b.lateral = lat;
+        const s = b.sample;
+        b.position.set(s.p.x + s.l.x * lat, s.p.y + 0.0, s.p.z + s.l.z * lat);
+        item.mesh.position.set(b.position.x, b.position.y + 0.75, b.position.z);
+        item.mesh.rotation.y = Math.atan2(s.t.x, s.t.z) + Math.sin(t * b.speed * 2 + b.phase) * 0.12;
       }
     }
   }
@@ -678,43 +737,85 @@ export class Track {
   // ── 도로 위 가속(부스트) 발판 (진행 방향 ∧ 쉐브론) ────────────
   _buildBoostPads() {
     this.boostPads = [];
-    const padSpots = [
-      { u: 0.08, lat: 5.0 },
-      { u: 0.19, lat: -5.3 },
-      { u: 0.255, lat: -10.2 }, // 갈림길 1 왼쪽(부스트 길)
-      { u: 0.36, lat: 0.0 },
-      { u: 0.44, lat: 5.6 },
-      { u: 0.53, lat: 0.0 },
-      { u: 0.695, lat: -10.2 }, // 갈림길 2 왼쪽(부스트 길)
-      { u: 0.79, lat: 4.8 },
-      { u: 0.91, lat: 0.0 },
+    // 2026-12-23: 연속 부스트 패드 구간(직선·코너 탈출·점프 직후)을 두텁게 깔았다.
+    // 안쪽 라인(위험 보상)에는 별도 패드를 둔다.
+    const baseSpots = [
+      // 출발 직선 — 시케인 전 3연속 패드
+      { u: 0.038, lat: 0.0 }, { u: 0.050, lat: 0.0 }, { u: 0.062, lat: 0.0 },
+      // 시케인 이후
+      { u: 0.105, lat: 4.8 }, { u: 0.117, lat: 4.8 },
+      { u: 0.185, lat: -5.3 },
+      { u: 0.245, lat: -10.2 },
+      { u: 0.258, lat: -10.2 },
+      // 구름 고개 오르막·정상
+      { u: 0.315, lat: 5.0 },
+      { u: 0.43, lat: 5.6 }, { u: 0.442, lat: 5.6 },
+      { u: 0.52, lat: 0.0 }, { u: 0.532, lat: 0.0 },
+      // 계곡·두 번째 고개
+      { u: 0.60, lat: -5.2 },
+      { u: 0.675, lat: 4.8 },
+      { u: 0.79, lat: 4.8 }, { u: 0.802, lat: 4.8 },
+      // 후반 직선 — 3연속
+      { u: 0.875, lat: 0.0 }, { u: 0.887, lat: 0.0 }, { u: 0.899, lat: 0.0 },
+      { u: 0.935, lat: -3.0 },
     ];
+    const deepLine = [
+      { u: 0.33, lat: -10.0 }, // 헤어핀 안쪽 하이리스크 보상 라인
+      { u: 0.555, lat: 10.0 }, // 대커브 바깥-안쪽 보상
+      { u: 0.71, lat: -10.0 },
+    ];
+    const avoid = [
+      ...(this.jumpRamps || []).map((r) => ({ u: r.u, gap: 0.02 })),
+      ...(this.boostGates || []).map((g) => ({ u: g.u, gap: 0.024 })),
+      ...(this.bumpers || []).map((b) => ({ u: b.u, gap: 0.016 })),
+      { u: 0.755, gap: 0.035 }, // 빛의 터널
+      { u: 0.0, gap: 0.03 }, { u: 1.0, gap: 0.03 },
+    ];
+    const padSpots = [];
+    for (const sp of [...baseSpots, ...deepLine]) {
+      // 점프대·게이트·범퍼와 겹치면 뒤로 살짝 민다
+      let u = sp.u;
+      let tries = 0;
+      while (avoid.some((a) => Math.abs(((u - a.u + 1.5) % 1) - 0.5) < a.gap) && tries < 6) {
+        u = (u + 0.012) % 1;
+        tries++;
+      }
+      padSpots.push({ u, lat: sp.lat });
+    }
+
     const grad = toonGradient();
-    const baseMat = new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: grad });
-    const glowMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, toneMapped: false });
+    const baseMat = new THREE.MeshToonMaterial({ color: this.theme.gimmick?.ramp ?? 0x38bdf8, gradientMap: grad });
+    const glowTex = boostPadTexture(this.theme);
+    const texMat = new THREE.MeshBasicMaterial({
+      map: glowTex,
+      transparent: true,
+      opacity: 0.92,
+      toneMapped: false,
+      depthWrite: false,
+    });
+    const arrowGeo = new THREE.PlaneGeometry(4.4, 7.6);
+    arrowGeo.rotateX(-Math.PI / 2);
+    const plateGeo = new THREE.BoxGeometry(3.6, 0.08, 6.2);
 
     for (const sp of padSpots) {
       const s = this.sampleAt(sp.u);
       const pad = new THREE.Group();
       const pos = s.p.clone().addScaledVector(s.l, sp.lat);
-      pad.position.set(pos.x, pos.y + 0.06, pos.z);
+      pad.position.set(pos.x, pos.y + 0.055, pos.z);
       pad.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), s.t);
 
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.08, 6.2), baseMat);
+      const plate = new THREE.Mesh(plateGeo, baseMat);
       pad.add(plate);
-
-      for (const zOff of [-1.4, 0.4, 2.2]) {
-        const chevL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.11, 0.42), glowMat);
-        chevL.position.set(-0.55, 0.03, zOff);
-        chevL.rotation.y = -0.55;
-        const chevR = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.11, 0.42), glowMat);
-        chevR.position.set(0.55, 0.03, zOff);
-        chevR.rotation.y = 0.55;
-        pad.add(chevL, chevR);
-      }
+      const arrows = new THREE.Mesh(arrowGeo, texMat);
+      arrows.position.y = 0.075;
+      // Group 이 이미 도로 방향(+Z = s.t)으로 정렬돼 있으므로 바닥에 눕히고 화살표 머리를 +Z 로 돌린다
+      arrows.rotation.x = -Math.PI / 2;
+      arrows.rotation.z = Math.PI;
+      pad.add(arrows);
+      this._animated.push({ type: 'boostpad', mesh: arrows, phase: sp.u * 40 });
 
       this.group.add(pad);
-      this.boostPads.push({ position: pos, radius: 2.6, cooldown: 0 });
+      this.boostPads.push({ position: pos, radius: 2.7, cooldown: 0 });
     }
   }
 
@@ -759,6 +860,7 @@ export class Track {
     this.boostPads = [];
     this.jumpRamps = [];
     this.boostGates = [];
+    this.bumpers = [];
     this._animated = [];
     this.samples = [];
   }

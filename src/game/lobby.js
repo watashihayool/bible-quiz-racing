@@ -153,12 +153,17 @@ export class LobbyController {
 
   _updateQuizSummaries() {
     const sets = this.game._quizSets || [];
-    const label = describeSelection({
+    const localLabel = describeSelection({
       includeBase: this.game._quizSelection.includeBase,
       sets,
       setIds: this.game._quizSelection.setIds,
     });
-    if (this.el.singleQuizSummary) this.el.singleQuizSummary.textContent = label;
+    // 방 안에서는 방장이 meta 에 기록한 라벨을 우선한다 — 참가자가 세트 목록을 아직 못 불러와도
+    // 실제로 적용된 커스텀 세트 이름을 그대로 볼 수 있다.
+    const metaLabel = String(this.lastSnap?.meta?.quizLabel || '').trim();
+    const inRoom = !!room.roomCode;
+    const label = inRoom && metaLabel && !room.isHost ? metaLabel : (localLabel || metaLabel);
+    if (this.el.singleQuizSummary) this.el.singleQuizSummary.textContent = localLabel;
     if (this.el.lobbyQuizSummary) this.el.lobbyQuizSummary.textContent = label;
     if (this.el.lobbyQuizName) this.el.lobbyQuizName.textContent = `📚 ${label}`;
   }
@@ -449,6 +454,7 @@ export class LobbyController {
           mapId: this.themeId,
           quizSetIds: sel.setIds,
           includeBaseQuiz: sel.includeBase,
+          quizLabel: this.game.quizSelectionLabel,
           asPlayer: this.entryMode === 'player',
           color: c.color,
           bodyShape: c.bodyShape,
@@ -493,7 +499,12 @@ export class LobbyController {
     });
 
     this.el.btnHostStart?.addEventListener('click', async () => {
-      await room.hostCommand({ type: 'start' });
+      const sel = this.game._quizSelection || { includeBase: true, setIds: [] };
+      await room.hostCommand({
+        type: 'start',
+        selection: { includeBase: sel.includeBase, setIds: sel.setIds.slice() },
+        quizLabel: this.game.quizSelectionLabel,
+      });
     });
 
     this.el.btnHostPause?.addEventListener('click', async () => {
@@ -604,7 +615,8 @@ export class LobbyController {
         this._lobbySelection = sel;
         this.game.setQuizSelection(sel);
         this._updateQuizSummaries();
-        room.setQuizSets(sel).catch(() => {});
+        // room.setQuizSets 는 { includeBase, setIds }(UI) 와 { includeBaseQuiz, quizSetIds } 둘 다 받는다
+        room.setQuizSets({ includeBase: sel.includeBase, setIds: sel.setIds.slice(), quizLabel: this.game.quizSelectionLabel }).catch(() => {});
       });
     } else {
       const meta = this.lastSnap?.meta || {};
@@ -645,6 +657,7 @@ export class LobbyController {
         && JSON.stringify(metaSel.setIds) === JSON.stringify(mine.setIds);
       if (!same) this.game.setQuizSelection(metaSel);
       this._ensureQuizSets(metaSel.setIds);
+      if (room.isHost && !same) this._lobbySelection = { ...metaSel, setIds: metaSel.setIds.slice() };
       this._updateQuizSummaries();
       if (!room.isHost && !this.activeMatch) {
         // 참가자 화면: 방장이 고른 세트가 바뀔 때만 다시 그린다(스냅샷 8Hz 폭주 방지)
@@ -706,6 +719,7 @@ export class LobbyController {
         mapId: meta.mapId || 'morning-grace',
         quizSetIds: Array.isArray(meta.quizSetIds) ? meta.quizSetIds : [],
         includeBaseQuiz: meta.includeBaseQuiz !== false,
+        quizLabel: meta.quizLabel || '',
       });
     } else if (meta.state === 'paused' && this.activeMatch) {
       this.game.togglePause(true, { fromRoom: true });

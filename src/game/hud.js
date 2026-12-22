@@ -30,6 +30,7 @@ export class HUD {
       rankCurrent: $('rank-current'),
       rankTotal: $('rank-total'),
       streak: $('streak-count'),
+      activeQuizSet: $('active-quiz-set'),
       quizSlot: $('quiz-slot'),
       quizSlotText: $('quiz-slot-text'),
       quizSlotProgress: $('quiz-slot-progress'),
@@ -275,6 +276,16 @@ export class HUD {
   /** 관전 모드 — 내 차 속도계/아이템 대신 관전 배너를 강조 */
   setSpectatorMode(on) {
     this.el.hud?.classList.toggle('is-spectating', !!on);
+  }
+
+  /** 현재 적용된 퀴즈 세트 이름 배지 (예: 📚 에베빌립 쉬운버전) */
+  setActiveQuizSet(label) {
+    const el = this.el.activeQuizSet;
+    if (!el) return;
+    const text = String(label || '').trim();
+    const next = text ? `📚 ${text}` : '';
+    if (el.textContent !== next) el.textContent = next;
+    el.hidden = !next;
   }
 
   setQuizSlot(text, progress = 0, alert = false) {

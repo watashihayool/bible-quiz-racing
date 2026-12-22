@@ -153,6 +153,24 @@ html, body {
   gap: 8px;
 }
 
+.active-quiz-set {
+  max-width: 100%;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 213, 79, 0.35);
+  background: rgba(12, 18, 34, 0.68);
+  backdrop-filter: blur(8px);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #ffe7a3;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.active-quiz-set[hidden] { display: none; }
+
 .quiz-slot {
   display: flex;
   align-items: center;

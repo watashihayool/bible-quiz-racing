@@ -93,6 +93,9 @@ export class Game {
     });
     this._roomMeta = null;
     this._roomRound = null;
+    this._roomQuizLabel = '';
+    this._localQuizLabel = '';
+    this._activeQuizLabel = '';
     this._syncRoundId = null;
     this._syncRoundStartedAt = null;
     this._quizSyncError = '';
@@ -228,6 +231,7 @@ export class Game {
     this.hud.showStart(false);
     this.hud.hideResult();
     this.hud.setHudVisible(true);
+    this._updateActiveQuizLabel();
     this.startCountdown();
   }
 
@@ -295,6 +299,7 @@ export class Game {
     this.hud.hideQuiz();
     this.hud.showPause(false);
     this.hud.showCountdown('3');
+    this._updateActiveQuizLabel();
     this.cameraRig.setMode(this.cameraRig.mode);
     this.hud.pushEvent(
       this.isMultiplayer
@@ -803,6 +808,7 @@ export class Game {
       this._updateJumpRamps(dt);
       this._updateBoostGates(dt);
       this._updateSlipstream(dt);
+      this._updateBumpers(dt);
       this._updateBananas(dt);
     } else if (racing && this.isSpectator) {
       this.bananaField.update(dt);
@@ -1157,6 +1163,42 @@ export class Game {
       }
     } else {
       this._slipstreamT = Math.max(0, this._slipstreamT - dt * 1.5);
+    }
+  }
+
+  // ── 무빙 카툰 범퍼 (2026-12-23 맵 개편) ──────────────────
+  /** 범퍼에 부딪히면 살짝 튕기고 잠깐 감속만 된다 — 끼이거나 트랙 밖으로 떨어지지 않는다 */
+  _updateBumpers(dt) {
+    const bumpers = this.track.bumpers;
+    if (!bumpers || !bumpers.length) return;
+    for (const b of bumpers) {
+      if (b.cooldown > 0) {
+        b.cooldown -= dt;
+        continue;
+      }
+      if (this.car.airborne && this.car.airY > 1.0) continue;
+      const dx = this.car.position.x - b.position.x;
+      const dz = this.car.position.z - b.position.z;
+      const r = (b.radius || 2.15) + 0.95;
+      if (dx * dx + dz * dz > r * r) continue;
+      if (Math.abs(this.car.position.y - b.position.y) > 1.8) continue;
+      const d = Math.sqrt(Math.max(dx * dx + dz * dz, 0.0001));
+      const nx = dx / d;
+      const nz = dz / d;
+      const push = r - d + 0.35;
+      this.car.position.x += nx * push;
+      this.car.position.z += nz * push;
+      this.car.clampToTrack?.();
+      this.car.speed = Math.max(16, this.car.speed * 0.7);
+      const away = Math.sign(this.car.lateral - b.lateral) || (Math.random() < 0.5 ? -1 : 1);
+      this.car.yaw -= away * 0.06;
+      this.car.boostTimer = 0;
+      b.cooldown = 0.9;
+      this.cameraRig.addShake(0.32);
+      this.effects.dust(this.car.group.position, this.car.forwardInto(this._tmpV1));
+      this.audio.bumper?.();
+      this.hud.showToast('통통 범퍼! 튕겨 나갔어요', 'warn', 1200);
+      this.hud.pushEvent('통통 범퍼에 부딪혔어요 — 살짝 튕김!');
     }
   }
 
@@ -2071,6 +2113,8 @@ export class Game {
     this.quiz.setQuestions(this.quizPool);
     this.syncQuiz.setPool(this.quizPool);
     this.hostQuiz.setPool(this.quizPool);
+    this._localQuizLabel = this.quizSelectionLabel;
+    if (this.hud) this._updateActiveQuizLabel();
     try {
       document.dispatchEvent(new CustomEvent('bqr:quizpool', {
         detail: { size: this.quizPool.length, label: this.quizSelectionLabel },
@@ -2082,12 +2126,27 @@ export class Game {
   applyRoomMeta(meta) {
     this._roomMeta = meta || {};
     this._roomRound = this._roomMeta.quiz || null;
+    if (this._roomMeta.quizLabel !== undefined) {
+      this._roomQuizLabel = String(this._roomMeta.quizLabel || '').slice(0, 80);
+    }
+    if (this.hud) this._updateActiveQuizLabel();
+  }
+
+  /** 로비·경기 HUD 에 현재 적용된 퀴즈 세트 이름을 보여 준다 */
+  _updateActiveQuizLabel() {
+    const metaLabel = String(this._roomQuizLabel || this._roomMeta?.quizLabel || '').trim();
+    const local = String(this._localQuizLabel || this.quizSelectionLabel || '').trim();
+    const useMeta = this.isMultiplayer && !this.isHostOperator && metaLabel;
+    const label = useMeta ? metaLabel : (local || metaLabel);
+    this._activeQuizLabel = label;
+    this.hud?.setActiveQuizSet?.(label);
   }
 
   // ── 2단계: 온라인 멀티플레이 연동 ──────────────────────────────
-  startMultiplayer({ isHost, spectator = false, myUid, players, gridOrder = null, mapId = '', quizSetIds = null, includeBaseQuiz = true }) {
+  startMultiplayer({ isHost, spectator = false, myUid, players, gridOrder = null, mapId = '', quizSetIds = null, includeBaseQuiz = true, quizLabel = '' }) {
     this.isMultiplayer = true;
     this._myUid = myUid || room.user?.uid || '';
+    if (typeof quizLabel === 'string' && quizLabel.trim()) this._roomQuizLabel = quizLabel.trim().slice(0, 80);
     // 방장(운영자)이 '직접 참가'를 고르면 spectator=false → 일반 레이서와 똑같이 달린다
     this.isHostOperator = !!isHost;
     this.isSpectator = !!spectator;
@@ -2104,6 +2163,7 @@ export class Game {
     this.syncQuiz.reset();
     this.hostQuiz.reset();
     this.hostQuiz.setPool(this.quizPool);
+    this._updateActiveQuizLabel();
 
     this.audio.init();
     this.audio.resume();
@@ -2236,6 +2296,7 @@ export class Game {
     this.isSpectator = false;
     this.isHostOperator = false;
     this._showOperatorFloat(false);
+    this._updateActiveQuizLabel();
     this._startSlowmoReplay();
   }
 }

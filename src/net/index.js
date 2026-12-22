@@ -19,6 +19,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js';
 import { getFirebase, firebaseEnabled } from '../config/firebase.js';
 import { isOperatorEmail, OPERATOR_LABEL } from '../config/operators.js';
+import { normalizeSelection } from '../game/quizSets.js';
 
 const ALLOWED_DOMAIN = '@ya.or.kr';
 
@@ -165,6 +166,7 @@ export class RoomClient {
     mapId = 'morning-grace',
     quizSetIds = null,
     includeBaseQuiz = true,
+    quizLabel = '',
     asPlayer = false,
     color = '#38bdf8',
     bodyShape = 'classic',
@@ -186,8 +188,10 @@ export class RoomClient {
       createdAt: serverTimestamp(),
     };
     // 선택한 퀴즈 세트(배열)와 기본 성경 퀴즈 포함 여부 — 참가자도 같은 풀을 만든다
-    if (Array.isArray(quizSetIds) && quizSetIds.length) payload.quizSetIds = quizSetIds.slice(0, 30);
-    if (includeBaseQuiz === false) payload.includeBaseQuiz = false;
+    const sel = normalizeSelection({ includeBase: includeBaseQuiz !== false, setIds: Array.isArray(quizSetIds) ? quizSetIds : [] });
+    if (sel.setIds.length) payload.quizSetIds = sel.setIds;
+    if (sel.includeBase === false) payload.includeBaseQuiz = false;
+    if (typeof quizLabel === 'string' && quizLabel.trim()) payload.quizLabel = quizLabel.trim().slice(0, 80);
     await set(metaRef, payload);
     this.roomCode = code;
     this.isHost = true;
@@ -380,14 +384,21 @@ export class RoomClient {
     await update(ref(db, `rooms/${this.roomCode}/meta`), { mapId: id });
   }
 
-  /** 운영자가 방의 출제 퀴즈 세트를 바꾼다 (대기실에서만) */
-  async setQuizSets({ quizSetIds = [], includeBaseQuiz = true } = {}) {
+  /**
+   * 운영자가 방의 출제 퀴즈 세트를 바꾼다 (대기실에서만).
+   * UI 는 { includeBase, setIds } 로, 예전 코드는 { includeBaseQuiz, quizSetIds } 로 넘겼는데
+   * 이름이 어긋나 선택이 빈 배열로 덮이던 버그가 있었다 — normalizeSelection 으로 둘 다 받는다.
+   */
+  async setQuizSets(selection = {}) {
     if (!this.roomCode || !this.isHost) return;
     const { db } = getFirebase();
+    const sel = normalizeSelection(selection);
     const payload = {
-      quizSetIds: Array.isArray(quizSetIds) ? quizSetIds.slice(0, 30) : [],
-      includeBaseQuiz: includeBaseQuiz !== false,
+      quizSetIds: sel.setIds,
+      includeBaseQuiz: sel.includeBase,
     };
+    const label = selection && typeof selection.quizLabel === 'string' ? selection.quizLabel.trim() : '';
+    if (label) payload.quizLabel = label.slice(0, 80);
     await update(ref(db, `rooms/${this.roomCode}/meta`), payload);
   }
 
@@ -439,11 +450,16 @@ export class RoomClient {
     const payload = {
       id: String(round.id),
       seq: Number(round.seq) || 0,
-      key: String(round.key || `base:${Number(round.problemId) || 0}`),
+      key: String(round.key || `base:${Number(round.problemId) || 0}`).slice(0, 64),
       problemId: Number(round.problemId) || 0,
       choiceOrder: Array.isArray(round.choiceOrder) ? round.choiceOrder.slice(0, 6) : [],
       q: String(round.q || '').slice(0, 180),
       choices: Array.isArray(round.choices) ? round.choices.slice(0, 6).map((c) => String(c).slice(0, 90)) : [],
+      // 방장이 고른 문제 원본 스냅샷 — 참가자가 /quizSets 를 못 읽거나 아직 못 불러왔어도
+      // 정확히 같은 문제를 같은 정답으로 채점할 수 있게 정답 인덱스·해설·세트 이름을 함께 발행한다.
+      answer: Number.isInteger(Number(round.answer)) ? Number(round.answer) : -1,
+      explanation: String(round.explanation || '').slice(0, 240),
+      sourceName: String(round.sourceName || '').slice(0, 40),
       startedAt: Number(round.startedAt),
       endsAt: Number(round.endsAt),
     };
@@ -474,7 +490,7 @@ export class RoomClient {
     });
   }
 
-  async hostCommand({ type }) {
+  async hostCommand({ type, selection = null, quizLabel = '' } = {}) {
     if (!this.roomCode || !this.isHost) return;
     const { db } = getFirebase();
     const metaRef = ref(db, `rooms/${this.roomCode}/meta`);
@@ -491,7 +507,15 @@ export class RoomClient {
       }
       const gridOrder = {};
       uids.forEach((uid, idx) => { gridOrder[uid] = idx; });
-      await update(metaRef, { gridOrder, state: 'racing', startedAt: Date.now() });
+      const patch = { gridOrder, state: 'racing', startedAt: Date.now() };
+      // 선택한 커스텀 퀴즈를 시작과 같은 쓰기로 확정한다(대기실 칩 변경과 시작이 겹쳐도 안전)
+      if (selection) {
+        const sel = normalizeSelection(selection);
+        patch.quizSetIds = sel.setIds;
+        patch.includeBaseQuiz = sel.includeBase;
+        if (typeof quizLabel === 'string' && quizLabel.trim()) patch.quizLabel = quizLabel.trim().slice(0, 80);
+      }
+      await update(metaRef, patch);
     } else if (type === 'pause') {
       await update(metaRef, { state: 'paused' });
     } else if (type === 'resume') {

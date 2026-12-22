@@ -143,6 +143,12 @@ export class GameAudio {
     this._tone({ freq: 1180, dur: 0.16, type: 'triangle', gain: 0.1, delay: 0.09 });
   }
 
+  /** 무빙 범퍼에 부딪혔을 때 — 통통 튀는 보잉 소리 */
+  bumper() {
+    this._tone({ freq: 170, dur: 0.26, type: 'sine', gain: 0.18, sweepTo: 520 });
+    this._tone({ freq: 420, dur: 0.18, type: 'triangle', gain: 0.08, sweepTo: 240, delay: 0.05 });
+  }
+
   /** 바나나를 밟았을 때 — 미끄러지는 '삐빙~' + 톡 튀는 소리 */
   bananaHit() {
     this._tone({ freq: 640, dur: 0.42, type: 'triangle', gain: 0.16, sweepTo: 170 });

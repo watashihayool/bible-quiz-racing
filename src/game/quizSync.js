@@ -92,6 +92,16 @@ export function normalizeRound(raw, { lookup = null } = {}) {
   }
   if (!source && key.startsWith('base:') && problemId >= 0) source = QUESTIONS[problemId] || null;
 
+  // 방장이 발행한 문제 스냅샷(질문·보기·정답 인덱스·해설) — 참가자가 /quizSets 를 못 읽어도
+  // 방장이 고른 문제와 100% 같은 내용·정답으로 채점하기 위해 최우선으로 사용한다.
+  const rawChoices = Array.isArray(raw.choices)
+    ? raw.choices.slice(0, 6).map((c) => String(c ?? '').slice(0, 90))
+    : [];
+  const rawAnswerNum = Number(raw.answer);
+  const rawAnswer = Number.isInteger(rawAnswerNum) && rawAnswerNum >= 0 && rawAnswerNum < rawChoices.length ? rawAnswerNum : -1;
+  const rawHasText = typeof raw.q === 'string' && raw.q.trim().length > 0 && rawChoices.length >= 2;
+  const rawExplanation = typeof raw.explanation === 'string' ? raw.explanation.slice(0, 240) : '';
+
   let choiceOrder = Array.isArray(raw.choiceOrder)
     ? raw.choiceOrder.map((v) => Number(v)).filter((v) => Number.isFinite(v) && v >= 0)
     : [];
@@ -101,9 +111,18 @@ export function normalizeRound(raw, { lookup = null } = {}) {
     if (!valid) choiceOrder = Array.from({ length: n }, (_, i) => i);
   }
 
-  // 문제 본문: 문제 풀에서 찾았으면 그것을, 못 찾았으면 방장이 실어 보낸 텍스트를 쓴다
+  // 문제 본문: (1) 방장 발행 스냅샷(정답 포함) → (2) 내 문제 풀 조회 → (3) 발행된 텍스트(채점 불가)
   let question = null;
-  if (source && Array.isArray(source.choices) && source.choices.length >= 2) {
+  if (rawHasText && rawAnswer >= 0) {
+    question = {
+      id,
+      key,
+      q: String(raw.q).slice(0, 180),
+      choices: rawChoices,
+      answer: rawAnswer,
+      explanation: rawExplanation,
+    };
+  } else if (source && Array.isArray(source.choices) && source.choices.length >= 2) {
     const choices = choiceOrder.map((i) => source.choices[i]);
     const answer = choiceOrder.indexOf(source.answer);
     question = {
@@ -114,12 +133,12 @@ export function normalizeRound(raw, { lookup = null } = {}) {
       answer,
       explanation: source.explanation || '',
     };
-  } else if (typeof raw.q === 'string' && raw.q.trim() && Array.isArray(raw.choices) && raw.choices.length >= 2) {
+  } else if (rawHasText) {
     question = {
       id,
       key,
-      q: String(raw.q),
-      choices: raw.choices.slice(0, 6).map((c) => String(c ?? '')),
+      q: String(raw.q).slice(0, 180),
+      choices: rawChoices,
       answer: -1, // 원본을 모르면 채점하지 않는다
       explanation: '',
     };
@@ -135,6 +154,7 @@ export function normalizeRound(raw, { lookup = null } = {}) {
     problemId,
     choiceOrder,
     seq: Number.isFinite(Number(raw.seq)) ? Number(raw.seq) : 0,
+    sourceName: typeof raw.sourceName === 'string' ? raw.sourceName.slice(0, 40) : '',
     question,
   };
 }
@@ -210,15 +230,25 @@ export function buildRound({
   const count = choices.length >= 2 ? choices.length : choiceCount;
   const seed = (Math.round(start) ^ (Number(seq) * 2654435761)) >>> 0;
   const order = shuffledOrder(count, seed);
+  const rawAnswer = Number(problem?.answer);
+  const answerIndex = Number.isInteger(rawAnswer) ? order.indexOf(rawAnswer) : -1;
+  const roundKey = key || (typeof problem?.key === 'string' ? problem.key : `base:${problemId}`);
+  const sourceName = typeof problem?.sourceName === 'string' && problem.sourceName
+    ? problem.sourceName.slice(0, 40)
+    : (roundKey.startsWith('base:') ? '기본 성경 퀴즈' : '');
   return {
     id: `q${Math.round(start)}_${Number(seq) || 0}`,
     seq: Number(seq) || 0,
-    key: key || (typeof problem?.key === 'string' ? problem.key : `base:${problemId}`),
+    key: roundKey,
     problemId: Math.floor(Number(problemId) || 0),
     choiceOrder: order,
-    // 참가자가 같은 문제 세트를 갖고 있지 않아도 화면에 같은 문제를 보여 줄 수 있게 본문도 함께 발행
+    // 참가자가 같은 문제 세트를 갖고 있지 않아도(권한·로딩 타이밍 문제 없이) 항상 같은 문제를
+    // 같은 정답으로 채점할 수 있게 질문·보기·정답 인덱스·해설·세트 이름 스냅샷을 함께 발행한다.
     q: typeof problem?.q === 'string' ? problem.q.slice(0, 180) : '',
     choices: order.map((i) => String(choices[i] ?? '').slice(0, 90)),
+    answer: answerIndex,
+    explanation: typeof problem?.explanation === 'string' ? problem.explanation.slice(0, 240) : '',
+    sourceName,
     startedAt: start,
     endsAt: start + t.limitMs,
     seed,
